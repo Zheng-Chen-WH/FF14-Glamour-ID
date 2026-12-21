@@ -16,7 +16,7 @@
 
 ## 使用方式
 
-面向普通玩家的是 Windows 64 位桌面程序。到 GitHub Releases 下载 `FF14幻化识别器-v*.exe`，双击后按向导操作：
+面向普通玩家的是 Windows 64 位桌面程序。发行版发布后，到 [GitHub Releases](https://github.com/Zheng-Chen-WH/FF14-Glamour-ID/releases) 下载 `FF14幻化识别器-v*.exe`，双击后按向导操作：
 
 1. 填入自己的 DeepSeek API Key；使用其他 OpenAI 兼容接口时，可在设置中修改 API 地址和模型名。
 2. 首次运行按提示选择离线资源目录，等待约 2.2 GB 的运行时、模型与装备索引下载完成。
@@ -33,6 +33,8 @@
 要求 Windows 64 位、Python 3.12+。UI 进程依赖 PySide6；本地推理依赖 NumPy、Pillow、PyTorch、Transformers 和 safetensors。
 
 ```powershell
+git clone https://github.com/Zheng-Chen-WH/FF14-Glamour-ID.git
+cd FF14-Glamour-ID
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
