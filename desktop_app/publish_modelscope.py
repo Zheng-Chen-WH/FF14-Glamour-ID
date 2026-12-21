@@ -1,0 +1,150 @@
+"""魔搭社区（ModelScope）发布打包脚本：生成单文件免解压 EXE、热更新包、离线分包与 version.json。"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import shutil
+import zipfile
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[1]
+PORTABLE_DIR = ROOT / "dist" / "FF14GlamourID"
+RELEASE_DIR = ROOT / "ms_release"
+VISION_MODELS = ("facebook--dinov3-vitb16-pretrain-lvd1689m", "usyd-community--vitpose-base-simple")
+DEFAULT_REPO = "Dendrobiumnobile/ff14-glamour-id-releases"
+DEFAULT_NOTES = "v1.0.2 + 索引 7.4-v4：补齐全部 94 件多槽位连体套装（平民连体衣/盖娅/欧米茄/猫小胖等）并修复 VLM 列表枚举校验问题"
+
+
+def _sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest().lower()
+
+
+def _zip_dirs(
+    sources: list[tuple[Path, str]],
+    zip_path: Path,
+    compress: int = zipfile.ZIP_DEFLATED,
+) -> Path:
+    zip_path.parent.mkdir(parents=True, exist_ok=True)
+    level = 6 if compress == zipfile.ZIP_DEFLATED else None
+    with zipfile.ZipFile(zip_path, "w", compression=compress, compresslevel=level) as zf:
+        for src_dir, prefix in sources:
+            if not src_dir.is_dir():
+                raise FileNotFoundError(f"缺少打包源目录：{src_dir}")
+            for item in sorted(src_dir.rglob("*")):
+                if not item.is_file():
+                    continue
+                rel = item.relative_to(src_dir)
+                arcname = f"{prefix}/{rel.as_posix()}" if prefix else rel.as_posix()
+                zf.write(item, arcname)
+    return zip_path
+
+
+def _pkg_entry(file_path: Path, base_url: str, extra: dict[str, Any] | None = None) -> dict[str, Any]:
+    entry: dict[str, Any] = {
+        "url": f"{base_url}/{file_path.name}",
+        "sha256": _sha256(file_path),
+        "size_bytes": file_path.stat().st_size,
+    }
+    if extra:
+        entry.update(extra)
+    return entry
+
+
+def _build_heavy_packs(portable_dir: Path, release_dir: Path, base_url: str, skip_heavy: bool) -> dict[str, dict[str, Any]]:
+    specs = [
+        ("runtime", "CPU Python 推理运行时", "runtime-cpu-v1.zip", "runtime",
+         [(portable_dir / "runtime", "runtime")], zipfile.ZIP_DEFLATED),
+        ("bge_m3", "BGE-M3 文本向量模型 (fp16)", "model-bge-m3-fp16.zip", "models/BAAI--bge-m3",
+         [(portable_dir / "models" / "BAAI--bge-m3", "BAAI--bge-m3")], zipfile.ZIP_STORED),
+        ("vision", "DINOv3 + ViTPose 视觉模型", "model-vision-v1.zip", "models",
+         [(portable_dir / "models" / m, m) for m in VISION_MODELS], zipfile.ZIP_STORED),
+    ]
+    out: dict[str, dict[str, Any]] = {}
+    for key, label, fname, target_subdir, sources, comp in specs:
+        zpath = release_dir / fname
+        if skip_heavy and zpath.is_file():
+            print(f"[modelscope] 复用已有分包：{fname}")
+        else:
+            print(f"[modelscope] 打包初始化分包：{fname}")
+            _zip_dirs(sources, zpath, compress=comp)
+        out[key] = _pkg_entry(zpath, base_url, {"label": label, "target_subdir": target_subdir})
+    return out
+
+
+def build_release(
+    app_version: str = "1.0.2",
+    index_version: str = "7.4-v4",
+    repo: str = DEFAULT_REPO,
+    notes: str = DEFAULT_NOTES,
+    portable_dir: Path = PORTABLE_DIR,
+    release_dir: Path = RELEASE_DIR,
+    skip_heavy: bool = False,
+) -> Path:
+    """生成单文件 EXE 分发产物、热更新 zip、离线资源分包与 version.json。"""
+    if not portable_dir.is_dir():
+        raise FileNotFoundError(f"未找到便携版构建目录：{portable_dir}（请先运行 build_portable.py）")
+    exe_src = portable_dir / "FF14幻化识别器.exe"
+    if not exe_src.is_file():
+        raise FileNotFoundError(f"未找到单文件 EXE：{exe_src}")
+    release_dir.mkdir(parents=True, exist_ok=True)
+    base_url = f"https://www.modelscope.cn/datasets/{repo.strip('/')}/resolve/master"
+
+    # 清理旧版 Lite zip，避免用户误传或误发
+    for old_zip in release_dir.glob("FF14GlamourID-v*-Lite.zip"):
+        old_zip.unlink(missing_ok=True)
+
+    lite_exe = release_dir / f"FF14幻化识别器-v{app_version}.exe"
+    print(f"[modelscope] 输出单文件免解压 EXE：{lite_exe.name}")
+    shutil.copy2(exe_src, lite_exe)
+
+    app_zip = release_dir / f"app-v{app_version}.zip"
+    print(f"[modelscope] 打包单文件自更新包：{app_zip.name}")
+    with zipfile.ZipFile(app_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+        zf.write(exe_src, "FF14幻化识别器.exe")
+    app_entry = _pkg_entry(app_zip, base_url, {"version": app_version})
+
+    idx_zip = release_dir / f"index-v{index_version}.zip"
+    print(f"[modelscope] 打包索引更新包：{idx_zip.name}")
+    _zip_dirs([(portable_dir / "data" / "gear_index", "")], idx_zip)
+    idx_entry = _pkg_entry(idx_zip, base_url, {"version": index_version})
+
+    bootstrap = _build_heavy_packs(portable_dir, release_dir, base_url, skip_heavy=skip_heavy)
+    bootstrap["index"] = {
+        **idx_entry,
+        "label": "五部位装备特征索引库",
+        "target_subdir": "data/gear_index",
+    }
+
+    manifest = {
+        "app": app_entry,
+        "index": idx_entry,
+        "lite": _pkg_entry(lite_exe, base_url, {"version": app_version}),
+        "bootstrap": bootstrap,
+        "notes": notes,
+    }
+    ver_path = release_dir / "version.json"
+    ver_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"[modelscope] 已生成发布清单：{ver_path}")
+    return ver_path
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="生成魔搭社区（ModelScope）单文件免解压版发布包")
+    ap.add_argument("--repo", default=DEFAULT_REPO, help="魔搭公开数据集路径（namespace/dataset）")
+    ap.add_argument("--app-version", default="1.0.2", help="应用版本号")
+    ap.add_argument("--index-version", default="7.4-v4", help="装备索引版本号")
+    ap.add_argument("--notes", default=DEFAULT_NOTES, help="更新说明")
+    ap.add_argument("--skip-heavy", action="store_true", help="复用已有的 runtime/model 分包 zip")
+    args = ap.parse_args()
+    build_release(args.app_version, args.index_version, args.repo, args.notes, skip_heavy=args.skip_heavy)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

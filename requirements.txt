@@ -1,0 +1,7 @@
+# 桌面端与源码运行所需依赖（Windows x64）
+PySide6>=6.11
+numpy>=2.4
+Pillow>=11
+torch>=2.11
+transformers>=5.12
+safetensors>=0.8

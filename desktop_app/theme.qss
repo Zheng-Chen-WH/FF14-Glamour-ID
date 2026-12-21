@@ -1,0 +1,310 @@
+/* FF14 幻化台主题 - 艾欧泽亚暖炭黑曜石 + 古金镶边 + 以太水晶蓝 */
+
+QWidget {
+    background-color: #171513;
+    color: #efe7d6;
+    font-family: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    font-size: 13px;
+}
+
+QLabel {
+    background: transparent;
+}
+
+#KeyRowWrap {
+    background: transparent;
+}
+
+QDialog {
+    background-color: #1c1916;
+    border: 1px solid #6b583a;
+}
+
+QMessageBox {
+    background-color: #1e1b17;
+}
+
+QMessageBox QLabel {
+    color: #efe7d6;
+    background: transparent;
+}
+
+#TopBar {
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+        stop:0 #2d2720, stop:0.5 #231e18, stop:1 #1a1713);
+    border-bottom: 2px solid #8f713c;
+    padding: 8px 16px;
+}
+
+#AppTitle {
+    font-size: 18px;
+    font-weight: 700;
+    color: #f0d797;
+    letter-spacing: 0.5px;
+    background: transparent;
+}
+
+#BrandIcon {
+    background: transparent;
+    border: none;
+}
+
+#VersionBadge {
+    background-color: #27221b;
+    color: #cbbba0;
+    border: 1px solid #594933;
+    border-radius: 10px;
+    padding: 2px 10px;
+    font-size: 12px;
+}
+
+#StatusPill {
+    background-color: #23201b;
+    color: #d8cdb8;
+    border: 1px solid #594933;
+    border-radius: 10px;
+    padding: 3px 11px;
+    font-size: 12px;
+}
+
+#StatusPill[state="ready"] {
+    background-color: #132e3b;
+    color: #74dcff;
+    border: 1px solid #2e7fa3;
+}
+
+#StatusPill[state="busy"] {
+    background-color: #382c16;
+    color: #f5d380;
+    border: 1px solid #967335;
+}
+
+#StatusPill[state="error"] {
+    background-color: #3b1c20;
+    color: #f28f98;
+    border: 1px solid #853841;
+}
+
+#PanelCard {
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+        stop:0 #24201b, stop:1 #1d1a16);
+    border: 1px solid #5c4d36;
+    border-radius: 10px;
+}
+
+#DropZone {
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+        stop:0 #181512, stop:1 #12100e);
+    border: 2px dashed #6b583a;
+    border-radius: 10px;
+    color: #b7a98f;
+    font-size: 14px;
+    min-height: 280px;
+}
+
+#DropZone[dragOver="true"] {
+    border-color: #74dcff;
+    background-color: #14252e;
+    color: #a9eaff;
+}
+
+#SlotBtn {
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+        stop:0 #302a22, stop:1 #221e19);
+    border: 1px solid #594933;
+    border-radius: 7px;
+    color: #d8ccb4;
+    padding: 7px 12px;
+    font-weight: 500;
+}
+
+#SlotBtn:hover {
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+        stop:0 #3c3429, stop:1 #2b251e);
+    border-color: #a9874c;
+    color: #f5e6c4;
+}
+
+#SlotBtn:checked {
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+        stop:0 #4b3c22, stop:0.5 #3b2f1a, stop:1 #2e2414);
+    border: 1px solid #d9b25f;
+    color: #fae4a8;
+    font-weight: 700;
+}
+
+QPushButton {
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+        stop:0 #352e25, stop:1 #25201a);
+    border: 1px solid #6b583a;
+    border-radius: 7px;
+    color: #efe4cc;
+    padding: 7px 14px;
+}
+
+QPushButton:hover {
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+        stop:0 #453b2e, stop:1 #302920);
+    border-color: #c29c58;
+    color: #fff3d6;
+}
+
+QPushButton:pressed {
+    background-color: #211c16;
+    border-color: #8f713c;
+}
+
+QPushButton:disabled {
+    background-color: #201d19;
+    border-color: #3d3428;
+    color: #786f60;
+}
+
+#PrimaryBtn {
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+        stop:0 #f0d38a, stop:0.48 #d4aa52, stop:1 #a98033);
+    border: 1px solid #f7e1a6;
+    color: #1c150a;
+    font-weight: 700;
+    font-size: 14px;
+    padding: 10px 20px;
+    border-radius: 8px;
+}
+
+#PrimaryBtn:hover {
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+        stop:0 #f7df9f, stop:0.5 #e0b965, stop:1 #bc9140);
+    border-color: #fff0c4;
+}
+
+#PrimaryBtn:pressed {
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+        stop:0 #b98f3c, stop:1 #8d6924);
+}
+
+#PrimaryBtn:disabled {
+    background: #363026;
+    border-color: #544937;
+    color: #8f8471;
+}
+
+#LinkBtn {
+    background: transparent;
+    border: none;
+    color: #f0d797;
+    text-decoration: underline;
+    padding: 2px 6px;
+}
+
+#LinkBtn:hover {
+    color: #74dcff;
+}
+
+#UpdateReadyBtn {
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+        stop:0 #1d4252, stop:1 #132c38);
+    border: 1px solid #59c9f0;
+    color: #a9ecff;
+    font-weight: 700;
+    border-radius: 7px;
+    padding: 7px 14px;
+}
+
+#UpdateReadyBtn:hover {
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+        stop:0 #26566b, stop:1 #1a3b4a);
+    border-color: #8ce4ff;
+}
+
+QLineEdit {
+    background-color: #12100e;
+    border: 1px solid #594933;
+    border-radius: 6px;
+    color: #f5eedf;
+    padding: 8px 10px;
+    selection-background-color: #c9a14e;
+    selection-color: #171208;
+}
+
+QLineEdit:focus {
+    border-color: #74dcff;
+}
+
+QProgressBar {
+    background-color: #12100e;
+    border: 1px solid #594933;
+    border-radius: 6px;
+    height: 16px;
+    text-align: center;
+    color: #f5eedf;
+    font-size: 11px;
+}
+
+QProgressBar::chunk {
+    border-radius: 5px;
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+        stop:0 #2f9ec9, stop:0.65 #66d4fa, stop:1 #ebd08c);
+}
+
+#ResultCard {
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+        stop:0 #29241e, stop:1 #211d18);
+    border: 1px solid #4e412e;
+    border-radius: 9px;
+}
+
+#ResultCard[rank="1"] {
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+        stop:0 #332c20, stop:1 #252018);
+    border: 1px solid #cfa857;
+}
+
+#ThumbLabel {
+    background-color: #13110e;
+    border: 1px solid #594933;
+    border-radius: 7px;
+}
+
+#CardTitle {
+    font-size: 15px;
+    font-weight: 700;
+    color: #f5e6c4;
+    background: transparent;
+}
+
+#MutedText {
+    color: #a99c85;
+    font-size: 12px;
+    background: transparent;
+}
+
+#GoldHint {
+    color: #e9c97b;
+    font-size: 12px;
+    background: transparent;
+}
+
+QScrollArea {
+    border: none;
+    background: transparent;
+}
+
+QScrollBar:vertical {
+    background: #171512;
+    width: 10px;
+    border-radius: 5px;
+}
+
+QScrollBar::handle:vertical {
+    background: #594933;
+    border-radius: 5px;
+    min-height: 24px;
+}
+
+QScrollBar::handle:vertical:hover {
+    background: #8f713c;
+}
+
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
+    height: 0px;
+}

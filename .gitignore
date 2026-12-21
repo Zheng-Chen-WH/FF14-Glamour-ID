@@ -1,0 +1,34 @@
+# 编译与发布产物
+dist/
+build/
+ms_release/
+r2_release/
+*.spec
+*.zip
+*.exe
+
+# 离线运行时、模型权重与索引（托管在 Releases / ModelScope）
+vendor/
+runtime/
+models/
+data/
+cache/
+reports/
+*.safetensors
+*.npz
+*.bin
+*.pt
+*.pth
+
+# Python 与测试缓存
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# 密钥与用户配置
+*.local
+*.env
+.env*
+config.json

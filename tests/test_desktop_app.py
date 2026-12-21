@@ -1,0 +1,374 @@
+"""desktop_app 与 retrieval 离线 BGE 加载回归测试。"""
+from __future__ import annotations
+
+import hashlib
+import http.server
+import json
+import os
+import tempfile
+import threading
+import types
+import unittest
+import zipfile
+from pathlib import Path
+from unittest import mock
+
+from desktop_app import bootstrap as dboot
+from desktop_app import config as dcfg
+from desktop_app import publish_modelscope as pms
+from desktop_app import updater as dupd
+from desktop_app import updater_bin as dupd_bin
+from desktop_app import version as dver
+from desktop_app.version import DEFAULT_API_BASE_URL, DEFAULT_MODEL, DEFAULT_UPDATE_URL
+from tools.gear_recognize import retrieval
+
+
+class TestDesktopConfig(unittest.TestCase):
+    def test_defaults_and_roundtrip(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.dict(os.environ, {"FF14_GLAMOUR_CONFIG_DIR": tmp}, clear=False):
+                cfg = dcfg.load_config()
+                self.assertEqual(cfg["api_base_url"], DEFAULT_API_BASE_URL)
+                self.assertEqual(cfg["model"], DEFAULT_MODEL)
+                self.assertEqual(cfg["update_url"], DEFAULT_UPDATE_URL)
+                self.assertIn("Dendrobiumnobile/ff14-glamour-id-releases", cfg["update_url"])
+                self.assertEqual(cfg["api_key"], "")
+                self.assertFalse(dcfg.is_configured(cfg))
+
+                cfg["api_key"] = "test-key-placeholder"
+                cfg["update_url"] = "https://example.com/version.json"
+                saved = dcfg.save_config(cfg)
+                self.assertTrue(saved.is_file())
+                loaded = dcfg.load_config()
+                self.assertTrue(dcfg.is_configured(loaded))
+                self.assertEqual(loaded["api_key"], "test-key-placeholder")
+                self.assertEqual(loaded["update_url"], "https://example.com/version.json")
+
+                cfg["update_url"] = "OFF"
+                dcfg.save_config(cfg)
+                self.assertEqual(dcfg.load_config()["update_url"], "off")
+
+                cfg["update_url"] = ""
+                dcfg.save_config(cfg)
+                self.assertEqual(dcfg.load_config()["update_url"], DEFAULT_UPDATE_URL)
+
+    def test_corrupted_config_falls_back(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "config.json").write_text("{bad json", encoding="utf-8")
+            with mock.patch.dict(os.environ, {"FF14_GLAMOUR_CONFIG_DIR": tmp}, clear=False):
+                cfg = dcfg.load_config()
+                self.assertEqual(cfg["api_base_url"], DEFAULT_API_BASE_URL)
+                self.assertEqual(cfg["model"], DEFAULT_MODEL)
+
+
+class TestUpdater(unittest.TestCase):
+    def test_version_compare(self) -> None:
+        self.assertTrue(dupd.is_newer("1.0.1", "1.0.0"))
+        self.assertTrue(dupd.is_newer("1.10.0", "1.2.9"))
+        self.assertTrue(dupd.is_newer("7.4-v4", "7.4-v3"))
+        self.assertFalse(dupd.is_newer("7.4-v3", "7.4-v3"))
+        self.assertFalse(dupd.is_newer("1.0.0", "1.0.2"))
+
+    def test_download_and_sha256_verify(self) -> None:
+        payload = b"ff14-test-update-payload-123456"
+        good_sha = hashlib.sha256(payload).hexdigest()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            srv_dir = Path(tmp) / "srv"
+            srv_dir.mkdir()
+            (srv_dir / "pkg.bin").write_bytes(payload)
+
+            class QuietHandler(http.server.SimpleHTTPRequestHandler):
+                def __init__(self, *args, **kwargs):
+                    super().__init__(*args, directory=str(srv_dir), **kwargs)
+
+                def log_message(self, format, *args):  # noqa: A002
+                    pass
+
+            httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), QuietHandler)
+            port = httpd.server_address[1]
+            t = threading.Thread(target=httpd.serve_forever, daemon=True)
+            t.start()
+            try:
+                url = f"http://127.0.0.1:{port}/pkg.bin"
+                ok_dest = Path(tmp) / "ok.bin"
+                dupd.download_and_verify(url, ok_dest, good_sha)
+                self.assertEqual(ok_dest.read_bytes(), payload)
+
+                bad_dest = Path(tmp) / "bad.bin"
+                with self.assertRaises(ValueError):
+                    dupd.download_and_verify(url, bad_dest, "0" * 64)
+                self.assertFalse(bad_dest.exists())
+                self.assertFalse(bad_dest.with_suffix(".bin.part").exists())
+            finally:
+                httpd.shutdown()
+                httpd.server_close()
+
+    def test_download_parallel_range_206_and_sha256(self) -> None:
+        payload = bytes((i * 37) % 256 for i in range(4096))
+        good_sha = hashlib.sha256(payload).hexdigest()
+
+        class RangeHandler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                rng = self.headers.get("Range")
+                if rng and rng.startswith("bytes="):
+                    s_str, e_str = rng[6:].split("-", 1)
+                    s = int(s_str)
+                    e = int(e_str) if e_str else len(payload) - 1
+                    chunk = payload[s : e + 1]
+                    self.send_response(206)
+                    self.send_header("Content-Range", f"bytes {s}-{e}/{len(payload)}")
+                    self.send_header("Content-Length", str(len(chunk)))
+                    self.end_headers()
+                    self.wfile.write(chunk)
+                    return
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+
+            def log_message(self, format, *args):  # noqa: A002
+                pass
+
+        httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), RangeHandler)
+        port = httpd.server_address[1]
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                url = f"http://127.0.0.1:{port}/chunked.bin"
+                ok_dest = Path(tmp) / "ok.bin"
+                bad_dest = Path(tmp) / "bad.bin"
+                seen: list[tuple[int, int]] = []
+                with mock.patch.object(dupd, "_RANGE_THRESHOLD_BYTES", 1024), mock.patch.object(dupd, "_CHUNK_BYTES", 512):
+                    dupd.download_and_verify(url, ok_dest, good_sha, on_progress=lambda d, t: seen.append((d, t)), workers=4)
+                    self.assertEqual(ok_dest.read_bytes(), payload)
+                    self.assertTrue(any(d == len(payload) and t == len(payload) for d, t in seen))
+                    with self.assertRaises(ValueError):
+                        dupd.download_and_verify(url, bad_dest, "f" * 64, workers=4)
+                self.assertFalse(bad_dest.exists())
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+
+    def test_apply_index_update_atomic_swap(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            idx_dir = root / "gear_index"
+            (idx_dir / "body").mkdir(parents=True)
+            (idx_dir / "body" / "marker.txt").write_text("old", encoding="utf-8")
+
+            zpath = root / "new_idx.zip"
+            with zipfile.ZipFile(zpath, "w") as zf:
+                zf.writestr("body/marker.txt", "new")
+
+            dupd.apply_index_update(zpath, idx_dir, new_version="7.4-v4")
+            self.assertEqual((idx_dir / "body" / "marker.txt").read_text(encoding="utf-8"), "new")
+            ver = json.loads((idx_dir / "version.json").read_text(encoding="utf-8"))
+            self.assertEqual(ver["index_version"], "7.4-v4")
+
+    def test_apply_index_update_rollback_on_replace_failure(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            idx_dir = root / "gear_index"
+            (idx_dir / "body").mkdir(parents=True)
+            (idx_dir / "body" / "marker.txt").write_text("keep-old", encoding="utf-8")
+
+            zpath = root / "new_idx.zip"
+            with zipfile.ZipFile(zpath, "w") as zf:
+                zf.writestr("body/marker.txt", "new")
+
+            real_replace = os.replace
+            calls = {"n": 0}
+
+            def flaky_replace(src, dst):
+                calls["n"] += 1
+                if calls["n"] == 2:
+                    raise OSError("模拟目录切换失败")
+                return real_replace(src, dst)
+
+            with mock.patch("desktop_app.updater.os.replace", side_effect=flaky_replace):
+                with self.assertRaises(OSError):
+                    dupd.apply_index_update(zpath, idx_dir, new_version="7.4-v5")
+            self.assertEqual((idx_dir / "body" / "marker.txt").read_text(encoding="utf-8"), "keep-old")
+
+
+class TestBgeLocalOverride(unittest.TestCase):
+    def test_load_bge_uses_env_dir_fp32_offline(self) -> None:
+        fake_tok = object()
+        fake_model = mock.Mock()
+        fake_model.eval.return_value = fake_model
+
+        fake_transformers = mock.MagicMock()
+        fake_transformers.AutoTokenizer.from_pretrained.return_value = fake_tok
+        fake_transformers.AutoModel.from_pretrained.return_value = fake_model
+        fake_torch = types.SimpleNamespace(float32="fp32_sentinel")
+
+        old_cache = retrieval._BGE_CACHE
+        retrieval._BGE_CACHE = None
+        try:
+            with mock.patch.dict(os.environ, {"GEAR_RECOGNIZE_BGE_DIR": r"C:\fake\bge-fp16"}, clear=False):
+                with mock.patch.dict("sys.modules", {"torch": fake_torch, "transformers": fake_transformers}):
+                    tok, mod = retrieval._load_bge_cpu()
+            self.assertIs(tok, fake_tok)
+            self.assertIs(mod, fake_model)
+            fake_transformers.AutoTokenizer.from_pretrained.assert_called_once_with(
+                r"C:\fake\bge-fp16", local_files_only=True
+            )
+            fake_transformers.AutoModel.from_pretrained.assert_called_once_with(
+                r"C:\fake\bge-fp16", local_files_only=True, dtype="fp32_sentinel"
+            )
+        finally:
+            retrieval._BGE_CACHE = old_cache
+
+    def test_load_bge_env_dir_missing_does_not_fallback_online(self) -> None:
+        fake_transformers = mock.MagicMock()
+        fake_transformers.AutoTokenizer.from_pretrained.side_effect = OSError("missing")
+        fake_torch = types.SimpleNamespace(float32="fp32_sentinel")
+
+        old_cache = retrieval._BGE_CACHE
+        retrieval._BGE_CACHE = None
+        try:
+            with mock.patch.dict(os.environ, {"GEAR_RECOGNIZE_BGE_DIR": r"C:\missing\bge"}, clear=False):
+                with mock.patch.dict("sys.modules", {"torch": fake_torch, "transformers": fake_transformers}):
+                    with self.assertRaises(RuntimeError) as ctx:
+                        retrieval._load_bge_cpu()
+            self.assertIn("离线 BGE-M3", str(ctx.exception))
+            self.assertEqual(fake_transformers.AutoTokenizer.from_pretrained.call_count, 1)
+        finally:
+            retrieval._BGE_CACHE = old_cache
+
+
+class TestBootstrapAndPublish(unittest.TestCase):
+    def test_missing_and_install_all_four_assets(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "app"
+            zdir = Path(tmp) / "zips"
+            root.mkdir()
+            zdir.mkdir()
+            self.assertEqual(dboot.missing_assets(root), ["runtime", "bge_m3", "vision", "index"])
+
+            rt_zip = zdir / "runtime.zip"
+            with zipfile.ZipFile(rt_zip, "w") as zf:
+                zf.writestr("runtime/python/python.exe", "py")
+                zf.writestr("runtime/python/python312._pth", ".")
+                zf.writestr("runtime/site-packages/torch/__init__.py", "")
+            dboot.install_bootstrap_asset("runtime", rt_zip, root)
+            self.assertEqual(dboot.missing_assets(root), ["bge_m3", "vision", "index"])
+
+            bge_zip = zdir / "bge.zip"
+            with zipfile.ZipFile(bge_zip, "w") as zf:
+                zf.writestr("BAAI--bge-m3/model.safetensors", "w")
+                zf.writestr("BAAI--bge-m3/tokenizer.json", "{}")
+            dboot.install_bootstrap_asset("bge_m3", bge_zip, root)
+
+            vis_zip = zdir / "vision.zip"
+            with zipfile.ZipFile(vis_zip, "w") as zf:
+                zf.writestr("facebook--dinov3-vitb16-pretrain-lvd1689m/config.json", "{}")
+                zf.writestr("usyd-community--vitpose-base-simple/config.json", "{}")
+            dboot.install_bootstrap_asset("vision", vis_zip, root)
+
+            idx_zip = zdir / "index.zip"
+            with zipfile.ZipFile(idx_zip, "w") as zf:
+                for slot in ("head", "body", "hands", "legs", "feet"):
+                    zf.writestr(f"{slot}/emb_dinov3.npz", "npz")
+            dboot.install_bootstrap_asset("index", idx_zip, root, index_version="7.4-v3")
+            self.assertEqual(dboot.missing_assets(root), [])
+
+    def test_publish_modelscope_manifest_and_sha256(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            pdir = Path(tmp) / "portable"
+            rdir = Path(tmp) / "release"
+            (pdir / "FF14幻化识别器.exe").parent.mkdir(parents=True)
+            (pdir / "FF14幻化识别器.exe").write_bytes(b"exe")
+            (pdir / "theme.qss").write_text("QWidget {}", encoding="utf-8")
+            (pdir / "engine").mkdir()
+            (pdir / "engine" / "worker.py").write_text("# worker", encoding="utf-8")
+            (pdir / "runtime" / "python").mkdir(parents=True)
+            (pdir / "runtime" / "python" / "python.exe").write_bytes(b"py")
+            (pdir / "models" / "BAAI--bge-m3").mkdir(parents=True)
+            (pdir / "models" / "BAAI--bge-m3" / "model.safetensors").write_bytes(b"bge")
+            for m in pms.VISION_MODELS:
+                (pdir / "models" / m).mkdir(parents=True)
+                (pdir / "models" / m / "config.json").write_text("{}", encoding="utf-8")
+            (pdir / "data" / "gear_index" / "body").mkdir(parents=True)
+            (pdir / "data" / "gear_index" / "body" / "emb_dinov3.npz").write_bytes(b"idx")
+
+            ver_path = pms.build_release(
+                app_version="1.0.0",
+                index_version="7.4-v3",
+                repo="TestOrg/test-repo",
+                portable_dir=pdir,
+                release_dir=rdir,
+            )
+            manifest = json.loads(ver_path.read_text(encoding="utf-8"))
+            self.assertEqual(set(manifest["bootstrap"].keys()), {"runtime", "bge_m3", "vision", "index"})
+            self.assertTrue(manifest["lite"]["url"].endswith("/FF14幻化识别器-v1.0.0.exe"))
+            for key in ("app", "index", "lite"):
+                self.assertIn("https://www.modelscope.cn/datasets/TestOrg/test-repo/resolve/master/", manifest[key]["url"])
+                fname = manifest[key]["url"].rsplit("/", 1)[-1]
+                self.assertEqual(dupd.sha256_file(rdir / fname), manifest[key]["sha256"])
+
+    def test_resolve_data_root_and_engine_sync(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with mock.patch.dict(os.environ, {"FF14_GLAMOUR_DATA_DIR": str(root / "env_dir")}, clear=False):
+                self.assertEqual(dver.resolve_data_root({"data_dir": str(root / "cfg_dir")}), root / "env_dir")
+            with mock.patch.dict(os.environ, {"FF14_GLAMOUR_DATA_DIR": ""}, clear=False):
+                self.assertEqual(dver.resolve_data_root({"data_dir": str(root / "cfg_dir")}), root / "cfg_dir")
+
+            fake_exe_dir = root / "desktop"
+            fake_exe_dir.mkdir()
+            with mock.patch.dict(os.environ, {"FF14_GLAMOUR_DATA_DIR": "", "LOCALAPPDATA": str(root / "local")}, clear=False):
+                with mock.patch.object(dver.sys, "frozen", True, create=True):
+                    with mock.patch.object(dver, "app_root", return_value=fake_exe_dir):
+                        self.assertEqual(dver.resolve_data_root({}), root / "local" / dver.CONFIG_DIR_NAME)
+                        (fake_exe_dir / "portable.flag").write_text("", encoding="utf-8")
+                        self.assertEqual(dver.resolve_data_root({}), fake_exe_dir)
+
+            src_eng = root / "src_engine"
+            src_eng.mkdir()
+            (src_eng / "worker.py").write_text("# w", encoding="utf-8")
+            (src_eng / "updater_bin.py").write_text("# u", encoding="utf-8")
+            target_root = root / "data_root"
+            self.assertTrue(dver.ensure_engine_synced(target_root, src_engine=src_eng))
+            self.assertTrue((target_root / "engine" / "worker.py").is_file())
+            self.assertTrue((target_root / "engine" / "updater_bin.py").is_file())
+            self.assertFalse(dver.ensure_engine_synced(target_root, src_engine=src_eng))
+
+    def test_single_file_exe_extract_and_updater_bin(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            app_zip = root / "app.zip"
+            with zipfile.ZipFile(app_zip, "w") as zf:
+                zf.writestr("FF14幻化识别器.exe", b"new-exe-bytes")
+            extracted = dupd.extract_app_update(app_zip, root / "stage")
+            self.assertTrue(extracted.is_file())
+            self.assertEqual(extracted.name, "FF14幻化识别器.exe")
+
+            dst_exe = root / "desktop" / "FF14幻化识别器.exe"
+            dst_exe.parent.mkdir(parents=True)
+            dst_exe.write_bytes(b"old-exe-bytes")
+            rc = dupd_bin.main(["--pid", "0", "--src", str(extracted), "--dst", str(dst_exe)])
+            self.assertEqual(rc, 0)
+            self.assertEqual(dst_exe.read_bytes(), b"new-exe-bytes")
+
+    def test_setup_dialog_hides_update_url_and_keeps_default(self) -> None:
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        from PySide6.QtWidgets import QApplication
+        from desktop_app.setup_dialog import SetupDialog
+
+        _app = QApplication.instance() or QApplication([])
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.dict(os.environ, {"FF14_GLAMOUR_CONFIG_DIR": tmp}, clear=False):
+                dlg = SetupDialog(dcfg.default_config(), first_run=False)
+                self.assertFalse(hasattr(dlg, "update_url_edit"))
+                dlg.api_key_edit.setText("test-key-ui-hidden-update")
+                dlg._on_save()
+                saved = dcfg.load_config()
+                self.assertEqual(saved["update_url"], DEFAULT_UPDATE_URL)
+                self.assertEqual(saved["api_key"], "test-key-ui-hidden-update")
+                dlg.close()
+
+
+if __name__ == "__main__":
+    unittest.main()
