@@ -101,7 +101,7 @@ BGE-M3 默认从 `%USERPROFILE%\.cache\huggingface\hub\models--BAAI--bge-m3\snap
 
 ## 许可与致谢
 
-本仓库代码以 [MIT License](LICENSE) 发布。
+本仓库代码以 [MIT Non-Commercial License (MIT-NC)](LICENSE) 发布，仅限非商业用途；商业使用需另行取得授权。
 
 本地推理使用以下上游模型。本仓库不包含模型权重，下载和使用请遵循各自条款：
 
