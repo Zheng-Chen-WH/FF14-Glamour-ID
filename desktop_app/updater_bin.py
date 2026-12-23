@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import ctypes
+import os
 import shutil
 import subprocess
 import sys
@@ -11,6 +12,20 @@ from pathlib import Path
 
 PROTECTED_DIRS = {"models", "data", "runtime", "cache"}
 SYNCHRONIZE = 0x00100000
+_PYI_ENV_KEYS = ("_MEIPASS", "_MEIPASS2", "TCL_LIBRARY", "TK_LIBRARY")
+
+
+def _clean_restart_env(base_env: dict[str, str] | None = None) -> dict[str, str]:
+    """清除 PyInstaller 单文件临时解包环境变量，确保重启后的新版 EXE 重新解包。"""
+    env = dict(os.environ if base_env is None else base_env)
+    for k in list(env.keys()):
+        if k in _PYI_ENV_KEYS or k.startswith("_PYI_"):
+            env.pop(k, None)
+    path_val = env.get("PATH") or ""
+    if path_val:
+        parts = [p for p in path_val.split(os.pathsep) if "_MEI" not in p.upper()]
+        env["PATH"] = os.pathsep.join(parts)
+    return env
 
 
 def _wait_pid_exit(pid: int, timeout_sec: float = 30.0) -> None:
@@ -26,7 +41,7 @@ def _wait_pid_exit(pid: int, timeout_sec: float = 30.0) -> None:
         k32.CloseHandle(handle)
 
 
-def _copy_with_retry(src_file: Path, dst_file: Path, attempts: int = 12) -> None:
+def _copy_with_retry(src_file: Path, dst_file: Path, attempts: int = 20) -> None:
     dst_file.parent.mkdir(parents=True, exist_ok=True)
     for attempt in range(attempts):
         try:
@@ -56,6 +71,7 @@ def _copy_tree_safe(src: Path, dst: Path) -> None:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="FF14 幻化装备识别器独立自动更新器")
     ap.add_argument("--pid", type=int, default=0, help="待等待退出的主程序 PID")
+    ap.add_argument("--ppid", type=int, default=0, help="待等待退出的 PyInstaller 父进程 PID")
     ap.add_argument("--src", required=True, help="新版本 EXE 文件或解压目录")
     ap.add_argument("--dst", required=True, help="目标 EXE 文件或安装目录")
     ap.add_argument("--restart", default="", help="更新完成后重新启动的 EXE 路径")
@@ -66,8 +82,10 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[updater] 源路径不存在: {src}", file=sys.stderr)
         return 1
 
-    print(f"[updater] 等待主程序 PID={args.pid} 退出...")
-    _wait_pid_exit(args.pid)
+    print(f"[updater] 等待主程序 PID={args.pid} / PPID={args.ppid} 退出...")
+    _wait_pid_exit(args.pid, timeout_sec=30.0)
+    if args.ppid and args.ppid != args.pid:
+        _wait_pid_exit(args.ppid, timeout_sec=30.0)
     time.sleep(0.4)
 
     if src.is_file():
@@ -83,7 +101,11 @@ def main(argv: list[str] | None = None) -> int:
     print("[updater] 更新完成。")
 
     if args.restart and Path(args.restart).is_file():
-        subprocess.Popen([args.restart], cwd=str(Path(args.restart).resolve().parent))
+        subprocess.Popen(
+            [args.restart],
+            cwd=str(Path(args.restart).resolve().parent),
+            env=_clean_restart_env(),
+        )
     return 0
 
 

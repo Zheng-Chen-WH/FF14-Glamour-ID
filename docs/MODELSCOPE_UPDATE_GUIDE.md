@@ -12,7 +12,7 @@
 
 | 分发方式 | 体积 | 用户体验 |
 | --- | --- | --- |
-| **单个 `FF14幻化识别器-v1.0.2.exe`** | ~50 MB | 直接发给朋友。双击 → 填 Key → 首次选择存放盘（默认 `%LOCALAPPDATA%\FF14GlamourID`，可点「更改目录...」切到其他盘）→ 自动从魔搭拉齐 4 个离线分包 → 本地模型与检索可离线使用（描述与精排仍调用用户自己的 VLM API）。 |
+| **单个 `FF14幻化识别器-v1.1.0.exe`** | ~50 MB | 直接发给朋友。双击 → 填 Key → 首次选择存放盘（默认 `%LOCALAPPDATA%\FF14GlamourID`，可点「更改目录...」切到其他盘）→ 自动从魔搭拉齐 4 个离线分包 → 本地模型与检索可离线使用（描述与精排仍调用用户自己的 VLM API）。 |
 | **完整离线目录 `dist/FF14GlamourID/`** | ~2.7 GB | 自己拷到 U 盘或无网电脑。启动检测到同级目录已有 `runtime/` + `models/` + `data/`，直接跳过下载秒进主界面。 |
 
 ---
@@ -41,13 +41,13 @@ python desktop_app/publish_modelscope.py --skip-heavy
 1. `runtime-cpu-v1.zip`（CPU Python 3.12 推理运行时）
 2. `model-bge-m3-fp16.zip`（BGE-M3 fp16 文本模型，`ZIP_STORED` 极速解压）
 3. `model-vision-v1.zip`（DINOv3 + ViTPose 视觉模型，`ZIP_STORED` 极速解压）
-4. `index-v7.4-v4.zip`（五部位装备特征索引）
-5. `app-v1.0.2.zip`（单文件程序自更新包）
-6. `FF14幻化识别器-v1.0.2.exe`（发给新用户的单文件免解压 EXE）
+4. `index-v7.4-v5.zip`（五部位装备特征索引）
+5. `app-v1.1.0.zip`（单文件程序自更新包）
+6. `FF14幻化识别器-v1.1.0.exe`（发给新用户的单文件免解压 EXE）
 7. `version.json`（版本号、直链、SHA-256 与字节数清单）
 
 **上传顺序铁律**：
-1. 打开魔搭数据集页面 → 切换到 **「数据集文件」** → **先上传全部 `.zip` 文件**（以及可选的 `FF14幻化识别器-v1.0.2.exe`）。
+1. 打开魔搭数据集页面 → 切换到 **「数据集文件」** → **先上传全部 `.zip` 文件**（以及可选的 `FF14幻化识别器-v1.1.0.exe`）。
 2. 确认所有文件提交成功并在列表中可见后，**最后上传 `version.json`**（防止用户拉到新清单时分包尚未就绪）。
 
 ---
@@ -57,7 +57,7 @@ python desktop_app/publish_modelscope.py --skip-heavy
 ### 1. 只更新装备索引库（FF14 新版本 / 优化描述库）
 ```powershell
 python desktop_app/publish_modelscope.py `
-  --app-version 1.0.2 `
+  --app-version 1.1.0 `
   --index-version 7.5-v1 `
   --skip-heavy `
   --notes "新增 7.5 版本装备特征索引"
@@ -68,18 +68,18 @@ python desktop_app/publish_modelscope.py `
 先运行 `python desktop_app/build_portable.py`（复用已有离线模型），再运行：
 ```powershell
 python desktop_app/publish_modelscope.py `
-  --app-version 1.0.3 `
-  --index-version 7.4-v4 `
+  --app-version 1.1.1 `
+  --index-version 7.4-v5 `
   --skip-heavy `
   --notes "优化界面与识别流程"
 ```
-上传新 `app-v1.0.3.zip`（和新的 `FF14幻化识别器-v1.0.3.exe`）与新 `version.json`。客户端自更新使用内置 Python 运行 `engine/updater_bin.py`，自动替换单个 `.exe` 并重启。
+上传新 `app-v1.1.1.zip`（和新的 `FF14幻化识别器-v1.1.1.exe`）与新 `version.json`。客户端自更新使用内置 Python 运行 `engine/updater_bin.py`，自动替换单个 `.exe` 并重启。
 
 ---
 
 ## 五、另一台电脑实测清单
 
-1. **直接把单个 `FF14幻化识别器-v1.0.2.exe` 拷到另一台 64 位 Windows 电脑桌面**（不要带任何附属文件夹）。
+1. **直接把单个 `FF14幻化识别器-v1.1.0.exe` 拷到另一台 64 位 Windows 电脑桌面**（不要带任何附属文件夹）。
 2. 双击启动 → 填 DeepSeek Key 保存 → 弹出首次初始化向导（可点「更改目录...」选 D 盘）→ 点击「开始下载」等待 4 个分包校验解压完成 → 自动进入主界面并预热「引擎就绪（纯离线 CPU）」。
 3. 拖入或粘贴一张截图测试识别结果与对比图；同时确认桌面上没有任何多余散落文件夹。
 4. **安全提醒**：绝不要把魔搭个人访问令牌（`ms-...`）或 DeepSeek API Key（`sk-...`）写入仓库文件、发布包或群聊截图。

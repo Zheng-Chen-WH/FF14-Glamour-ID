@@ -27,7 +27,7 @@ VISION_MODELS_DIR = Path(os.environ.get(
 ))
 BGE_CACHE_HUB = Path.home() / ".cache" / "huggingface" / "hub" / "models--BAAI--bge-m3" / "snapshots"
 EXCLUDE_MODS = ["torch", "torchvision", "numpy", "PIL", "transformers", "scipy", "matplotlib", "tkinter", "unittest", "pydoc"]
-INDEX_VERSION = "7.4-v4"
+INDEX_VERSION = "7.4-v5"
 
 
 def _copy_dir(src: Path, dst: Path, extra_ignores: tuple[str, ...] = ()) -> None:

@@ -29,11 +29,13 @@ class UpdateController(QObject):
 
     _checked = Signal(dict, bool)
     _progress = Signal(int, int)
+    _index_ready = Signal(str, str)
     _finished = Signal(str, bool, str)
 
     update_available = Signal(str)
     status_hint = Signal(str, str)
-    index_updated = Signal()
+    before_index_swap = Signal()
+    index_updated = Signal(str)
     before_app_restart = Signal()
 
     def __init__(self, parent: QWidget, root: Path, app_version: str) -> None:
@@ -46,6 +48,7 @@ class UpdateController(QObject):
         self._busy = False
         self._checked.connect(self._on_checked)
         self._progress.connect(self._on_progress)
+        self._index_ready.connect(self._on_index_ready)
         self._finished.connect(self._on_finished)
 
     def check(self, update_url: str, local_index: str, silent: bool = False) -> None:
@@ -81,7 +84,12 @@ class UpdateController(QObject):
                 QMessageBox.information(self._parent, "已是最新版本", f"当前应用 v{self._app_version}、索引 {self._local_index} 均为最新。")
             return
 
-        summary = "索引新版" if has_idx else "程序新版"
+        if has_app and has_idx:
+            summary = f"v{info['app'].get('version')} + 索引"
+        elif has_app:
+            summary = f"v{info['app'].get('version')}"
+        else:
+            summary = f"索引 {info['index'].get('version')}"
         self.update_available.emit(summary)
         if silent:
             return
@@ -145,8 +153,7 @@ class UpdateController(QObject):
                     timeout=300,
                 )
                 if kind == "index":
-                    apply_index_update(tmp_zip, self._root / "data" / "gear_index", str(pkg.get("version") or ""))
-                    self._finished.emit("index", True, f"索引已更新至 {pkg.get('version')}，正在重启本地引擎。")
+                    self._index_ready.emit(str(tmp_zip), str(pkg.get("version") or ""))
                 else:
                     stage = Path(tempfile.gettempdir()) / "ff14_glamour_app_stage"
                     src_dir = extract_app_update(tmp_zip, stage)
@@ -155,6 +162,19 @@ class UpdateController(QObject):
                 self._finished.emit(kind, False, f"更新失败：{exc}")
 
         threading.Thread(target=run, daemon=True).start()
+
+    def _on_index_ready(self, zip_str: str, new_ver: str) -> None:
+        self.before_index_swap.emit()
+        try:
+            apply_index_update(Path(zip_str), self._root / "data" / "gear_index", new_ver)
+        except Exception as exc:  # noqa: BLE001
+            self._finished.emit("index", False, f"索引切换失败：{exc}")
+            return
+        self._local_index = new_ver
+        self._busy = False
+        self._close_progress()
+        self.index_updated.emit(new_ver)
+        QMessageBox.information(self._parent, "索引更新完成", f"索引已更新至 {new_ver}，正在重启本地引擎。")
 
     def _close_progress(self) -> None:
         if self._progress_dlg is not None:
@@ -171,7 +191,7 @@ class UpdateController(QObject):
             self.status_hint.emit("", "restore")
             return
         if kind == "index":
-            self.index_updated.emit()
+            self.index_updated.emit(self._local_index)
             QMessageBox.information(self._parent, "索引更新完成", payload)
             return
         try:

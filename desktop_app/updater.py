@@ -8,6 +8,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -276,15 +277,16 @@ def extract_app_update(zip_path: Path, stage_dir: Path) -> Path:
 
 
 def launch_app_updater(data_root: Path, src_path: Path, exe_path: Path) -> None:
-    """启动更新器等待主程序退出后覆盖新版本并自动重启（优先使用内置 Python + updater_bin.py）。"""
+    """启动更新器等待主程序及 PyInstaller 父引导进程退出后覆盖新版本并自动重启。"""
     dst_arg = exe_path if src_path.is_file() else exe_path.resolve().parent
     bundled_py = data_root / "runtime" / "python" / "python.exe"
     upd_script = data_root / "engine" / "updater_bin.py"
     fallback_exe = exe_path.resolve().parent / "updater.exe"
+    ppid_args = ["--ppid", str(os.getppid())] if getattr(sys, "frozen", False) else []
     if bundled_py.is_file() and upd_script.is_file():
-        cmd = [str(bundled_py), str(upd_script), "--pid", str(os.getpid()), "--src", str(src_path), "--dst", str(dst_arg), "--restart", str(exe_path)]
+        cmd = [str(bundled_py), str(upd_script), "--pid", str(os.getpid()), *ppid_args, "--src", str(src_path), "--dst", str(dst_arg), "--restart", str(exe_path)]
     elif fallback_exe.is_file():
-        cmd = [str(fallback_exe), "--pid", str(os.getpid()), "--src", str(src_path), "--dst", str(dst_arg), "--restart", str(exe_path)]
+        cmd = [str(fallback_exe), "--pid", str(os.getpid()), *ppid_args, "--src", str(src_path), "--dst", str(dst_arg), "--restart", str(exe_path)]
     else:
         raise FileNotFoundError("未找到可用的自动更新组件（engine/updater_bin.py 或 updater.exe）。")
     flags = 0x00000008 if os.name == "nt" else 0

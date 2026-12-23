@@ -23,6 +23,8 @@ class WorkerBridge(QObject):
     status_changed = Signal(str)
     engine_ready = Signal(str)
     result_ready = Signal(str, dict)
+    suggest_ready = Signal(str, dict)
+    similar_ready = Signal(str, dict)
     error_occurred = Signal(str, bool)
 
     def __init__(self, data_root: Path | None = None, parent: QObject | None = None) -> None:
@@ -110,6 +112,10 @@ class WorkerBridge(QObject):
             self.engine_ready.emit(str(msg.get("index_version") or ""))
         elif mtype == "result":
             self.result_ready.emit(str(msg.get("id") or ""), dict(msg.get("data") or {}))
+        elif mtype == "suggest_result":
+            self.suggest_ready.emit(str(msg.get("id") or ""), dict(msg.get("data") or {}))
+        elif mtype == "similar_result":
+            self.similar_ready.emit(str(msg.get("id") or ""), dict(msg.get("data") or {}))
         elif mtype == "error":
             self.error_occurred.emit(str(msg.get("error") or "未知错误"), bool(msg.get("fatal")))
 
@@ -125,6 +131,47 @@ class WorkerBridge(QObject):
             self.error_occurred.emit("本地识别引擎尚未就绪，请稍候再试。", False)
             return None
         return req_id
+
+    def send_suggest(self, query: str, slot: str = "all", limit: int = 16) -> str | None:
+        """发送装备名联想补全请求（纯离线毫秒级）。"""
+        req_id = uuid.uuid4().hex[:12]
+        payload = {"id": req_id, "cmd": "suggest", "query": query, "slot": slot, "limit": limit}
+        return req_id if self._send_json(payload) else None
+
+    def send_similar_item(
+        self,
+        slot: str = "all",
+        item_id: int = 0,
+        name: str = "",
+        group_key: str = "",
+        variant_id: str = "",
+        filters: dict[str, bool] | None = None,
+        limit: int = 12,
+    ) -> str | None:
+        """发送指定装备的真·同模与相似版型平替查询请求。"""
+        req_id = uuid.uuid4().hex[:12]
+        payload = {
+            "id": req_id, "cmd": "similar_item", "slot": slot,
+            "item_id": int(item_id or 0), "name": name,
+            "group_key": group_key, "variant_id": variant_id,
+            "filters": dict(filters or {}), "limit": int(limit),
+        }
+        return req_id if self._send_json(payload) else None
+
+    def send_similar_desc(
+        self,
+        query: str,
+        slot: str = "all",
+        filters: dict[str, bool] | None = None,
+        limit: int = 12,
+    ) -> str | None:
+        """发送自由中文外观描述搜索请求。"""
+        req_id = uuid.uuid4().hex[:12]
+        payload = {
+            "id": req_id, "cmd": "similar_desc", "query": query,
+            "slot": slot, "filters": dict(filters or {}), "limit": int(limit),
+        }
+        return req_id if self._send_json(payload) else None
 
     def _send_json(self, payload: dict[str, Any]) -> bool:
         with self._lock:

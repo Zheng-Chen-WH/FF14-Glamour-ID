@@ -16,6 +16,7 @@ if str(ROOT) not in sys.path:
 
 from tools.gear_recognize.cropper import crop_body_views, crop_feet_views, crop_head_views, crop_legs_views  # noqa: E402
 from tools.gear_recognize.eqp_conflict import check_slot_occupied  # noqa: E402
+from tools.gear_recognize.item_meta import annotate_group_flags, item_flags, load_item_meta  # noqa: E402
 from tools.gear_recognize.feet_prompts import check_desc_feet, clean_structure_feet  # noqa: E402
 from tools.gear_recognize.feet_retrieval import FeetRetriever, make_feet_grid  # noqa: E402
 from tools.gear_recognize.hands_cropper import crop_hands_views  # noqa: E402
@@ -114,21 +115,49 @@ def _rerank_with_retry(call_fn: Callable[[], dict[str, Any]], topn: int = 9) -> 
     raise RuntimeError(f"VLM 视觉精排连续失败：{last_err}")
 
 
-def _format_top3(picks: list[dict[str, Any]], cands: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def _load_group_alias_map(index_dir: Path | None) -> dict[str, list[dict[str, Any]]]:
+    if index_dir is None:
+        return {}
+    gpath = index_dir / "groups.json"
+    if not gpath.is_file():
+        return {}
+    groups = json.loads(gpath.read_text(encoding="utf-8"))
+    return {
+        f"e{int(g['sid']):04d}_m{int(g['mask']):03x}": list(g.get("aliases") or [])
+        for g in groups
+    }
+
+
+def _format_top3(picks: list[dict[str, Any]], cands: list[dict[str, Any]], index_dir: Path | None = None) -> list[dict[str, Any]]:
     by_id = {c["id"]: c for c in cands}
+    marketable, craftable = load_item_meta(index_dir.parent) if index_dir is not None else (set(), set())
+    alias_map = _load_group_alias_map(index_dir)
     out = []
     for rank, pick in enumerate(picks, 1):
         c = by_id[int(pick["id"])]
+        gkey = str(c["group_key"])
+        g_aliases = alias_map.get(gkey) or []
+        flags = item_flags(int(c["item_id"]), int(c.get("dye_count") or 0), marketable, craftable)
+        g_flags = annotate_group_flags(g_aliases, marketable, craftable) if g_aliases else {
+            "group_marketable": flags["marketable"],
+            "group_craftable": flags["craftable"],
+        }
+        same_cnt = max(0, len(g_aliases) - 1) if g_aliases else len(c.get("aliases") or [])
         out.append({
             "rank": rank,
             "item_id": c["item_id"],
             "name": c["name"],
-            "group_key": c["group_key"],
+            "group_key": gkey,
             "variant_id": c["variant_id"],
             "aliases": c["aliases"],
             "dyeable": c["dyeable"],
             "dye_count": c["dye_count"],
             "max_dye_count": c["max_dye_count"],
+            "marketable": flags["marketable"],
+            "craftable": flags["craftable"],
+            "group_marketable": g_flags["group_marketable"],
+            "group_craftable": g_flags["group_craftable"],
+            "same_model_count": same_cnt,
             "reason": str(pick["reason"]).strip(),
             "rrf_score": c["rrf_score"],
         })
@@ -160,7 +189,7 @@ def recognize_body(image_path: Path, index_dir: Path, models_dir: Path, out_dir:
         crops_dir = index_dir / "front_crops"
         grid_path = make_rerank_grid([c["variant_id"] for c in cands], crops_dir, work / "grid_3x3.jpg")
         picks = _rerank_with_retry(lambda: rerank_3x3(views["body_path"], grid_path, vcfg, topn=9, dye_hints=_dye_hints(cands)))
-        top3 = _format_top3(picks, cands)
+        top3 = _format_top3(picks, cands, index_dir=index_dir)
         body_saved = out_dir / f"gear_body_{ts}.png"
         body_saved.write_bytes(views["body_path"].read_bytes())
         cmp_saved = make_comparison_image(body_saved, top3, crops_dir, out_dir / f"gear_compare_{ts}.png")
@@ -246,6 +275,7 @@ def recognize_legs(image_path: Path, index_dir: Path, models_dir: Path, out_dir:
                 q_crop, grid, cfg, cols=cols, rows=rows, topn=topn, dye_hints=dye_hints,
                 body_crop=body_crop, body_summary=body_summary,
             ),
+            index_dir=index_dir,
         )
         cmp_saved = make_comparison_image(legs_saved, top3, crops_dir, out_dir / f"gear_compare_legs_{ts}.png")
         return {
@@ -281,7 +311,8 @@ def _grid_rerank_subset(query_crop: Path, crops_dir: Path, work: Path, name: str
 
 def _two_stage_rerank(query_crop: Path, crops_dir: Path, work: Path, cands: list[dict[str, Any]],
                       rerank_mode: str, vcfg: VlmConfig,
-                      grid_fn: Callable[..., Path], rerank_fn: Callable[..., dict[str, Any]]) -> list[dict[str, Any]]:
+                      grid_fn: Callable[..., Path], rerank_fn: Callable[..., dict[str, Any]],
+                      index_dir: Path | None = None) -> list[dict[str, Any]]:
     if len(cands) > 9 and rerank_mode == "two_stage_18":
         with concurrent.futures.ThreadPoolExecutor(max_workers=2) as ex:
             fa = ex.submit(_grid_rerank_subset, query_crop, crops_dir, work, "grid_s1a", cands[:9], vcfg, 3, 3, grid_fn, rerank_fn)
@@ -290,7 +321,7 @@ def _two_stage_rerank(query_crop: Path, crops_dir: Path, work: Path, cands: list
         picks = _grid_rerank_subset(query_crop, crops_dir, work, "grid_s2", finalists, vcfg, 3, 2, grid_fn, rerank_fn)
     else:
         picks = _grid_rerank_subset(query_crop, crops_dir, work, "grid_3x3", cands[:9], vcfg, 3, 3, grid_fn, rerank_fn)
-    return _format_top3(picks, [{**c, "id": c["id"]} for c in picks])
+    return _format_top3(picks, [{**c, "id": c["id"]} for c in picks], index_dir=index_dir)
 
 
 def recognize_feet(image_path: Path, index_dir: Path, models_dir: Path, out_dir: Path, vcfg: VlmConfig) -> dict[str, Any]:
@@ -324,7 +355,7 @@ def recognize_feet(image_path: Path, index_dir: Path, models_dir: Path, out_dir:
         retriever = FeetRetriever(index_dir)
         cands = retriever.retrieve_topn(qdoc, views["core_path"], models_dir / "facebook--dinov3-vitb16-pretrain-lvd1689m", topn=18)
         crops_dir = index_dir / "front_crops"
-        top3 = _two_stage_rerank(views["feet_path"], crops_dir, work, cands, retriever.rerank_mode, vcfg, make_feet_grid, rerank_feet_grid)
+        top3 = _two_stage_rerank(views["feet_path"], crops_dir, work, cands, retriever.rerank_mode, vcfg, make_feet_grid, rerank_feet_grid, index_dir=index_dir)
         cmp_saved = make_comparison_image(feet_saved, top3, crops_dir, out_dir / f"gear_compare_feet_{ts}.png")
         return {
             "ok": True, "slot": "feet", "occluded": False, "hard_to_identify": False,
@@ -366,7 +397,7 @@ def recognize_head(image_path: Path, index_dir: Path, models_dir: Path, out_dir:
         retriever = HeadRetriever(index_dir)
         cands = retriever.retrieve_topn(qdoc, views["core_path"], models_dir / "facebook--dinov3-vitb16-pretrain-lvd1689m", topn=18)
         crops_dir = index_dir / "front_crops"
-        top3 = _two_stage_rerank(views["head_path"], crops_dir, work, cands, retriever.rerank_mode, vcfg, make_head_grid, rerank_head_grid)
+        top3 = _two_stage_rerank(views["head_path"], crops_dir, work, cands, retriever.rerank_mode, vcfg, make_head_grid, rerank_head_grid, index_dir=index_dir)
         cmp_saved = make_comparison_image(head_saved, top3, crops_dir, out_dir / f"gear_compare_head_{ts}.png")
         return {
             "ok": True, "slot": "head", "occluded": False, "hard_to_identify": False,
@@ -422,7 +453,7 @@ def recognize_hands(image_path: Path, index_dir: Path, models_dir: Path, out_dir
         crops_dir = index_dir / "front_crops"
         # HANDS v2 消融最优：精排仅传文字袖型先验，不附 BODY 图 3 以减少干扰
         rr_fn = lambda hp, gp, vc, **kw: rerank_hands_grid(hp, gp, vc, body_crop=None, body_summary=body_summary, **kw)
-        top3 = _two_stage_rerank(views["hands_path"], crops_dir, work, cands, retriever.rerank_mode, vcfg, make_hands_grid, rr_fn)
+        top3 = _two_stage_rerank(views["hands_path"], crops_dir, work, cands, retriever.rerank_mode, vcfg, make_hands_grid, rr_fn, index_dir=index_dir)
         cmp_saved = make_comparison_image(hands_saved, top3, crops_dir, out_dir / f"gear_compare_hands_{ts}.png")
         return {
             "ok": True, "slot": "hands", "occluded": False, "hard_to_identify": False,

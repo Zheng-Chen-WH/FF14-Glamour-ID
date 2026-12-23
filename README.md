@@ -1,6 +1,6 @@
 # FF14 幻化装备识别器（FF14-Glamour-ID）
 
-把一张《最终幻想14》角色截图丢进桌面端，自动拆出头部、上衣、手部、下装、鞋靴五个部位，给出 Top-3 候选装备和游戏内素模对比图。适合想查路人穿搭、核对幻化，或者单纯想找同款装备的玩家。
+把一张《最终幻想14》角色截图丢进桌面端，自动拆出头部、上衣、手部、下装、鞋靴五个部位，给出 Top-3 候选装备和游戏内素模对比图。还能按装备名或外观描述查找真·同模装备与相似版型平替。适合想查路人穿搭、核对幻化，或者找同款替代装备的玩家。
 
 ![界面与特性](docs/images/04_ui_and_highlights.png)
 
@@ -10,6 +10,7 @@
 - 本地 CPU 完成 ViTPose 裁剪、文字与视觉特征检索；只把必要的图片和文字发给用户自己配置的视觉模型 API。
 - 对遮挡部位给出 `occluded` / `hard_to_identify` 提示，不把看不清的部位硬猜成确定答案。
 - 结合染色、不可染装备降权和 3×3 素模九宫格视觉精排，输出 Top-3 与可打开的对比图。
+- 「同模平替」页支持装备名实时联想、中文外观描述跨部位搜索，并把真·同模别名与跨模型平替分开列出；结果带可交易、可制作、可染色标签。这个检索走本地特征，不调用 VLM。
 - 首次启动可自动从 ModelScope 公开数据集补齐离线运行时、模型和五部位装备索引，之后有新版本只需更新索引包。
 
 ![真实识别案例](docs/images/03_real_showcase.png)
@@ -20,7 +21,7 @@
 
 1. 填入自己的 DeepSeek API Key；使用其他 OpenAI 兼容接口时，可在设置中修改 API 地址和模型名。
 2. 首次运行按提示选择离线资源目录，等待约 2.2 GB 的运行时、模型与装备索引下载完成。
-3. 拖入或粘贴截图，选择「整套识别」或某个部位，点击「开始鉴定」。
+3. 在「截图鉴定」页拖入或粘贴截图，选择「整套识别」或某个部位，点击「开始鉴定」；也可以切到「同模平替」页按装备名或外观描述搜索。
 
 桌面程序、模型权重和索引包放在 Releases 与 ModelScope，不放进 Git 仓库。
 
@@ -88,14 +89,14 @@ BGE-M3 默认从 `%USERPROFILE%\.cache\huggingface\hub\models--BAAI--bge-m3\snap
 
 默认更新源在 `desktop_app/version.py` 的 `DEFAULT_MODELSCOPE_REPO` 与 `DEFAULT_UPDATE_URL`。如果你要发布自己的 fork，请把它们改成自己的公开数据集；命名和清单格式见 [docs/MODELSCOPE_UPDATE_GUIDE.md](docs/MODELSCOPE_UPDATE_GUIDE.md)。
 
-`tools/gear_recognize/` 里还保留了 `audit_db.py` 和 `pack_*_index.py` 等建库维护工具。它们不属于运行依赖；需要配合已渲染的 `build/phase*` 产物、`data/gear_index` 或游戏数据使用，路径不合适时通过 `--src` / `--index-root` 等参数指定。
+`tools/gear_recognize/` 里还保留了 `audit_db.py`、`pack_item_meta.py` 和 `pack_*_index.py` 等建库维护工具。它们不属于运行依赖；需要配合已渲染的 `build/phase*` 产物、`data/gear_index` 或游戏数据使用，路径不合适时通过 `--src` / `--index-root` 等参数指定。
 
 ## 目录结构
 
 | 路径 | 说明 |
 | --- | --- |
 | `desktop_app/` | PySide6 桌面端、首次资源下载、自动更新与打包脚本 |
-| `tools/gear_recognize/` | 五部位提示词、裁剪、检索、精排和遮挡规则 |
+| `tools/gear_recognize/` | 五部位提示词、裁剪、检索、精排、遮挡规则与同模/平替检索 |
 | `tests/` | 识别引擎与桌面端的离线单元测试 |
 | `docs/` | 评测报告、ModelScope 发布与自动更新说明、宣传图 |
 | `requirements.txt` | 源码运行所需 Python 依赖 |

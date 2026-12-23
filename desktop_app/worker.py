@@ -41,13 +41,14 @@ def _configure_offline_env(models_dir: Path) -> None:
         os.environ["GEAR_RECOGNIZE_BGE_DIR"] = str(bge_dir)
 
 
-def _preload_all(index_root: Path, models_dir: Path) -> dict[str, Any]:
+def _preload_all(index_root: Path, models_dir: Path) -> tuple[dict[str, Any], Any]:
     from tools.gear_recognize.cropper import _load_vitpose_cpu
     from tools.gear_recognize.feet_retrieval import FeetRetriever
     from tools.gear_recognize.hands_retrieval import HandsRetriever
     from tools.gear_recognize.head_retrieval import HeadRetriever
     from tools.gear_recognize.legs_retrieval import LegsRetriever
     from tools.gear_recognize.retrieval import BodyRetriever, _load_bge_cpu, load_dinov3_cpu
+    from tools.gear_recognize.similar import SimilarEngine
 
     _emit({"type": "status", "message": "正在离线加载文本向量模型 (BGE-M3)..."})
     _load_bge_cpu()
@@ -64,7 +65,8 @@ def _preload_all(index_root: Path, models_dir: Path) -> dict[str, Any]:
         "legs": LegsRetriever(index_root / "legs"),
         "feet": FeetRetriever(index_root / "feet"),
     }
-    return retrievers
+    sim_engine = SimilarEngine(index_root, retrievers=retrievers)
+    return retrievers, sim_engine
 
 
 def _handle_recognize(req: dict[str, Any], index_root: Path, models_dir: Path, out_dir: Path) -> dict[str, Any]:
@@ -101,20 +103,58 @@ def _handle_recognize(req: dict[str, Any], index_root: Path, models_dir: Path, o
 
 def _read_index_version(index_root: Path) -> str:
     vf = index_root / "version.json"
-    if not vf.is_file():
-        return "7.4-v3"
-    try:
-        data = json.loads(vf.read_text(encoding="utf-8"))
-        return str(data.get("index_version") or data.get("version") or "7.4-v3")
-    except (OSError, ValueError):
-        return "7.4-v3"
+    if vf.is_file():
+        try:
+            data = json.loads(vf.read_text(encoding="utf-8"))
+            ver = str(data.get("index_version") or data.get("version") or "").strip()
+            if ver:
+                return ver
+        except (OSError, ValueError):
+            pass
+    mf = index_root / "item_meta.json"
+    if mf.is_file():
+        try:
+            data = json.loads(mf.read_text(encoding="utf-8"))
+            ver = str(data.get("version") or "").strip()
+            if ver:
+                return ver
+        except (OSError, ValueError):
+            pass
+    return ""
+
+
+def _handle_similar_cmd(cmd: str, msg: dict[str, Any], sim_engine: Any) -> dict[str, Any]:
+    flt = msg.get("filters") or {}
+    slot = str(msg.get("slot") or "all").strip().lower()
+    limit = int(msg.get("limit") or 12)
+    if cmd == "suggest":
+        items = sim_engine.suggest_items(str(msg.get("query") or ""), slot=slot, limit=limit)
+        return {"ok": True, "mode": "suggest", "items": items}
+    if cmd == "similar_item":
+        return sim_engine.find_similar_by_item(
+            slot=slot,
+            item_id=int(msg.get("item_id") or 0),
+            name=str(msg.get("name") or ""),
+            group_key=str(msg.get("group_key") or ""),
+            variant_id=str(msg.get("variant_id") or ""),
+            filters=flt,
+            limit=limit,
+        )
+    if cmd == "similar_desc":
+        return sim_engine.search_by_description(
+            str(msg.get("query") or ""),
+            slot=slot,
+            filters=flt,
+            limit=limit,
+        )
+    return {"ok": False, "error": f"不支持的同模检索指令：{cmd}"}
 
 
 def main() -> int:
     root, index_root, models_dir, out_dir = _resolve_layout()
     _configure_offline_env(models_dir)
     try:
-        _preload_all(index_root, models_dir)
+        _retrievers, sim_engine = _preload_all(index_root, models_dir)
         _emit({"type": "ready", "root": str(root), "index_version": _read_index_version(index_root)})
     except Exception as exc:  # noqa: BLE001
         _emit({"type": "error", "fatal": True, "error": f"本地离线引擎初始化失败：{exc}"})
@@ -145,6 +185,15 @@ def main() -> int:
                 _emit({"type": "result", "id": req_id, "data": res})
             except Exception as exc:  # noqa: BLE001
                 _emit({"type": "error", "id": req_id, "error": str(exc)})
+                traceback.print_exc(file=sys.stderr)
+        elif cmd in ("suggest", "similar_item", "similar_desc"):
+            try:
+                res = _handle_similar_cmd(cmd, msg, sim_engine)
+                ev_type = "suggest_result" if cmd == "suggest" else "similar_result"
+                _emit({"type": ev_type, "id": req_id, "data": res})
+            except Exception as exc:  # noqa: BLE001
+                ev_type = "suggest_result" if cmd == "suggest" else "similar_result"
+                _emit({"type": ev_type, "id": req_id, "data": {"ok": False, "error": str(exc)}})
                 traceback.print_exc(file=sys.stderr)
         else:
             _emit({"type": "error", "id": req_id, "error": f"未知指令：{cmd}"})

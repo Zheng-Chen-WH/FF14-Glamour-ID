@@ -14,7 +14,7 @@ PORTABLE_DIR = ROOT / "dist" / "FF14GlamourID"
 RELEASE_DIR = ROOT / "ms_release"
 VISION_MODELS = ("facebook--dinov3-vitb16-pretrain-lvd1689m", "usyd-community--vitpose-base-simple")
 DEFAULT_REPO = "Dendrobiumnobile/ff14-glamour-id-releases"
-DEFAULT_NOTES = "v1.0.2 + 索引 7.4-v4：补齐全部 94 件多槽位连体套装（平民连体衣/盖娅/欧米茄/猫小胖等）并修复 VLM 列表枚举校验问题"
+DEFAULT_NOTES = "v1.1.0 + 索引 7.4-v5：新增真·同模与相似版型平替双入口（支持装备名与描述搜索）、装备卡可交易/可制作/可染色标签、BestCraft 风格无边框侧栏 UI，并修复更新后 UI 版本号未刷新的问题"
 
 
 def _sha256(path: Path) -> str:
@@ -78,8 +78,8 @@ def _build_heavy_packs(portable_dir: Path, release_dir: Path, base_url: str, ski
 
 
 def build_release(
-    app_version: str = "1.0.2",
-    index_version: str = "7.4-v4",
+    app_version: str = "1.1.0",
+    index_version: str = "7.4-v5",
     repo: str = DEFAULT_REPO,
     notes: str = DEFAULT_NOTES,
     portable_dir: Path = PORTABLE_DIR,
@@ -95,10 +95,6 @@ def build_release(
     release_dir.mkdir(parents=True, exist_ok=True)
     base_url = f"https://www.modelscope.cn/datasets/{repo.strip('/')}/resolve/master"
 
-    # 清理旧版 Lite zip，避免用户误传或误发
-    for old_zip in release_dir.glob("FF14GlamourID-v*-Lite.zip"):
-        old_zip.unlink(missing_ok=True)
-
     lite_exe = release_dir / f"FF14幻化识别器-v{app_version}.exe"
     print(f"[modelscope] 输出单文件免解压 EXE：{lite_exe.name}")
     shutil.copy2(exe_src, lite_exe)
@@ -113,6 +109,14 @@ def build_release(
     print(f"[modelscope] 打包索引更新包：{idx_zip.name}")
     _zip_dirs([(portable_dir / "data" / "gear_index", "")], idx_zip)
     idx_entry = _pkg_entry(idx_zip, base_url, {"version": index_version})
+
+    # 默认清理旧版本产物（仅在本次新版产物均已生成后执行，避免误删重型共享分包）
+    keep_names = {lite_exe.name, app_zip.name, idx_zip.name}
+    for pattern in ("FF14幻化识别器-v*.exe", "app-v*.zip", "index-v*.zip", "FF14GlamourID-v*-Lite.zip"):
+        for old_file in release_dir.glob(pattern):
+            if old_file.is_file() and old_file.name not in keep_names:
+                print(f"[modelscope] 清理旧版本产物：{old_file.name}")
+                old_file.unlink(missing_ok=True)
 
     bootstrap = _build_heavy_packs(portable_dir, release_dir, base_url, skip_heavy=skip_heavy)
     bootstrap["index"] = {
@@ -137,8 +141,8 @@ def build_release(
 def main() -> int:
     ap = argparse.ArgumentParser(description="生成魔搭社区（ModelScope）单文件免解压版发布包")
     ap.add_argument("--repo", default=DEFAULT_REPO, help="魔搭公开数据集路径（namespace/dataset）")
-    ap.add_argument("--app-version", default="1.0.2", help="应用版本号")
-    ap.add_argument("--index-version", default="7.4-v4", help="装备索引版本号")
+    ap.add_argument("--app-version", default="1.1.0", help="应用版本号")
+    ap.add_argument("--index-version", default="7.4-v5", help="装备索引版本号")
     ap.add_argument("--notes", default=DEFAULT_NOTES, help="更新说明")
     ap.add_argument("--skip-heavy", action="store_true", help="复用已有的 runtime/model 分包 zip")
     args = ap.parse_args()

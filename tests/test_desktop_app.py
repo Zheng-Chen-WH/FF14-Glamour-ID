@@ -293,6 +293,16 @@ class TestBootstrapAndPublish(unittest.TestCase):
             (pdir / "data" / "gear_index" / "body").mkdir(parents=True)
             (pdir / "data" / "gear_index" / "body" / "emb_dinov3.npz").write_bytes(b"idx")
 
+            rdir.mkdir(parents=True, exist_ok=True)
+            stale_files = (
+                rdir / "app-v0.9.0.zip",
+                rdir / "FF14幻化识别器-v0.9.0.exe",
+                rdir / "index-v7.4-v1.zip",
+                rdir / "FF14GlamourID-v0.9.0-Lite.zip",
+            )
+            for sf in stale_files:
+                sf.write_bytes(b"old")
+
             ver_path = pms.build_release(
                 app_version="1.0.0",
                 index_version="7.4-v3",
@@ -300,6 +310,10 @@ class TestBootstrapAndPublish(unittest.TestCase):
                 portable_dir=pdir,
                 release_dir=rdir,
             )
+            for sf in stale_files:
+                self.assertFalse(sf.exists(), f"旧文件未被清理：{sf.name}")
+            for shared in ("runtime-cpu-v1.zip", "model-bge-m3-fp16.zip", "model-vision-v1.zip", "version.json"):
+                self.assertTrue((rdir / shared).is_file(), f"共享文件丢失：{shared}")
             manifest = json.loads(ver_path.read_text(encoding="utf-8"))
             self.assertEqual(set(manifest["bootstrap"].keys()), {"runtime", "bge_m3", "vision", "index"})
             self.assertTrue(manifest["lite"]["url"].endswith("/FF14幻化识别器-v1.0.0.exe"))
@@ -368,6 +382,50 @@ class TestBootstrapAndPublish(unittest.TestCase):
                 self.assertEqual(saved["update_url"], DEFAULT_UPDATE_URL)
                 self.assertEqual(saved["api_key"], "test-key-ui-hidden-update")
                 dlg.close()
+
+    def test_updater_clean_env_and_worker_index_version(self) -> None:
+        from desktop_app import worker as dworker
+
+        dirty = {
+            "PATH": r"C:\Windows\System32;C:\Users\u\AppData\Local\Temp\_MEI12345;D:\bin",
+            "_MEIPASS": r"C:\Users\u\AppData\Local\Temp\_MEI12345",
+            "_MEIPASS2": r"C:\Users\u\AppData\Local\Temp\_MEI12345",
+            "_PYI_APPLICATION_HOME_DIR": r"C:\Users\u\AppData\Local\Temp\_MEI12345",
+            "TCL_LIBRARY": r"C:\Users\u\AppData\Local\Temp\_MEI12345\tcl",
+            "KEEP_VAR": "ok",
+        }
+        cleaned = dupd_bin._clean_restart_env(dirty)
+        for k in ("_MEIPASS", "_MEIPASS2", "_PYI_APPLICATION_HOME_DIR", "TCL_LIBRARY"):
+            self.assertNotIn(k, cleaned)
+        self.assertNotIn("_MEI12345", cleaned["PATH"])
+        self.assertEqual(cleaned["KEEP_VAR"], "ok")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            idx = Path(tmp)
+            # 无任何版本文件时不再硬编码回退 7.4-v3
+            self.assertEqual(dworker._read_index_version(idx), "")
+            (idx / "item_meta.json").write_text(json.dumps({"version": "7.4-v5"}), encoding="utf-8")
+            self.assertEqual(dworker._read_index_version(idx), "7.4-v5")
+            (idx / "version.json").write_text(json.dumps({"index_version": "7.4-v6"}), encoding="utf-8")
+            self.assertEqual(dworker._read_index_version(idx), "7.4-v6")
+
+    def test_main_window_sidebar_and_version_refresh(self) -> None:
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        from PySide6.QtWidgets import QApplication
+        from desktop_app.main_window import MainWindow
+
+        _app = QApplication.instance() or QApplication([])
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            win = MainWindow(cfg=dcfg.default_config(), data_root=root, start_worker=False)
+            self.assertEqual(win.pages.currentIndex(), 0)
+            win.switch_to_similar_item("legs", {"item_id": 1001, "name": "测试喇叭裤"})
+            self.assertEqual(win.pages.currentIndex(), 1)
+            self.assertTrue(win.nav_similar.isChecked())
+            win._on_index_updated("7.4-v9")
+            self.assertIn("7.4-v9", win.version_lbl.text())
+            self.assertIn("7.4-v9", win.windowTitle())
+            win.close()
 
 
 if __name__ == "__main__":
