@@ -126,6 +126,26 @@ def make_outfit_summary_image(slots: dict[str, dict[str, Any]], conflicts: list[
     return dest
 
 
+def _run_slot_safe(slot: str, image_path: Path, vcfg: VlmConfig, fn: Any) -> dict[str, Any]:
+    """隔离单部位识别异常，避免单个部位失败拖垮整套 5 部位结果。"""
+    try:
+        return fn()
+    except Exception as exc:  # noqa: BLE001
+        msg = f"识别异常：{exc}"
+        return {
+            "ok": False,
+            "slot": slot,
+            "occluded": True,
+            "hard_to_identify": True,
+            "hard_to_identify_reason": msg,
+            "image": str(image_path),
+            "vlm_backend": vcfg.backend,
+            "top3": [],
+            "message": msg,
+            "elapsed_sec": 0.0,
+        }
+
+
 def recognize_outfit(image_path: Path, index_root: Path, models_dir: Path, out_dir: Path, vcfg: VlmConfig) -> dict[str, Any]:
     """执行五部位两阶段并行识别并返回汇总 JSON 与 3×2 总览 PNG。"""
     from . import recognize as rec
@@ -135,9 +155,9 @@ def recognize_outfit(image_path: Path, index_root: Path, models_dir: Path, out_d
     conflicts: list[dict[str, Any]] = []
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=3) as ex:
-        fut_head = ex.submit(rec.recognize_head, image_path, index_root / "head", models_dir, out_dir, vcfg)
-        fut_body = ex.submit(rec.recognize_body, image_path, index_root / "body", models_dir, out_dir, vcfg)
-        fut_feet = ex.submit(rec.recognize_feet, image_path, index_root / "feet", models_dir, out_dir, vcfg)
+        fut_head = ex.submit(_run_slot_safe, "head", image_path, vcfg, lambda: rec.recognize_head(image_path, index_root / "head", models_dir, out_dir, vcfg))
+        fut_body = ex.submit(_run_slot_safe, "body", image_path, vcfg, lambda: rec.recognize_body(image_path, index_root / "body", models_dir, out_dir, vcfg))
+        fut_feet = ex.submit(_run_slot_safe, "feet", image_path, vcfg, lambda: rec.recognize_feet(image_path, index_root / "feet", models_dir, out_dir, vcfg))
         head_res = fut_head.result()
         body_res = fut_body.result()
         feet_res = fut_feet.result()
@@ -158,8 +178,8 @@ def recognize_outfit(image_path: Path, index_root: Path, models_dir: Path, out_d
         conflicts.append({"rule": "BODY_OCCUPIES_LEGS", "reranked": False, "hint": l_occ})
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=2) as ex:
-        fut_h = None if h_occ else ex.submit(rec.recognize_hands, image_path, index_root / "hands", models_dir, out_dir, vcfg, precomputed_body=pre_body)
-        fut_l = None if l_occ else ex.submit(rec.recognize_legs, image_path, index_root / "legs", models_dir, out_dir, vcfg, precomputed_body=pre_body)
+        fut_h = None if h_occ else ex.submit(_run_slot_safe, "hands", image_path, vcfg, lambda: rec.recognize_hands(image_path, index_root / "hands", models_dir, out_dir, vcfg, precomputed_body=pre_body))
+        fut_l = None if l_occ else ex.submit(_run_slot_safe, "legs", image_path, vcfg, lambda: rec.recognize_legs(image_path, index_root / "legs", models_dir, out_dir, vcfg, precomputed_body=pre_body))
         hands_res = occupied_result("hands", image_path, vcfg, h_occ, b_top1["name"] if b_top1 else "") if h_occ else fut_h.result()
         legs_res = occupied_result("legs", image_path, vcfg, l_occ, b_top1["name"] if b_top1 else "") if l_occ else fut_l.result()
 

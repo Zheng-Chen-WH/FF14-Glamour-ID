@@ -64,6 +64,7 @@ class MainWindow(QMainWindow):
         self._current_slot = "outfit"
         self._busy = False
         self._last_cmp_image = ""
+        self._services_started = False
 
         self._worker = WorkerBridge(self._root, self)
         self._worker.status_changed.connect(self._on_worker_status)
@@ -86,8 +87,15 @@ class MainWindow(QMainWindow):
         self._build_ui()
         QShortcut(QKeySequence("Ctrl+V"), self, self._paste_clipboard_image)
         if start_worker:
-            self._worker.start()
-            QTimer.singleShot(1500, self._silent_check_update)
+            QTimer.singleShot(250, self.start_background_services)
+
+    def start_background_services(self) -> None:
+        """等首帧绘制后再启动常驻引擎，避免模型加载抢占首次界面渲染。"""
+        if self._services_started:
+            return
+        self._services_started = True
+        self._worker.start()
+        QTimer.singleShot(1500, self._silent_check_update)
 
     def _refresh_window_title(self) -> None:
         self.setWindowTitle(f"{APP_NAME} v{APP_VERSION}（索引 {self._index_version}）")

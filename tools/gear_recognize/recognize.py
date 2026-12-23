@@ -17,14 +17,26 @@ if str(ROOT) not in sys.path:
 from tools.gear_recognize.cropper import crop_body_views, crop_feet_views, crop_head_views, crop_legs_views  # noqa: E402
 from tools.gear_recognize.eqp_conflict import check_slot_occupied  # noqa: E402
 from tools.gear_recognize.item_meta import annotate_group_flags, item_flags, load_item_meta  # noqa: E402
-from tools.gear_recognize.feet_prompts import check_desc_feet, clean_structure_feet  # noqa: E402
+from tools.gear_recognize.feet_prompts import (  # noqa: E402
+    FOOTWEAR_FORMS, HEEL_SOLES, OCCLUSION_STATES as FEET_OCC_STATES, SHAFT_HEIGHTS, TOE_COVERAGES,
+    check_desc_feet, clean_structure_feet,
+)
 from tools.gear_recognize.feet_retrieval import FeetRetriever, make_feet_grid  # noqa: E402
 from tools.gear_recognize.hands_cropper import crop_hands_views  # noqa: E402
-from tools.gear_recognize.hands_prompts import check_desc_hands, clean_structure_hands  # noqa: E402
+from tools.gear_recognize.hands_prompts import (  # noqa: E402
+    COVERAGE_LENGTHS, FINGER_COVERAGES, HANDWEAR_FORMS, VISIBILITY_STATES as HANDS_VIS_STATES,
+    check_desc_hands, clean_structure_hands,
+)
 from tools.gear_recognize.hands_retrieval import HandsRetriever, make_hands_grid  # noqa: E402
-from tools.gear_recognize.head_prompts import check_desc_head, clean_structure_head  # noqa: E402
+from tools.gear_recognize.head_prompts import (  # noqa: E402
+    COVERAGE_SCOPES, HEADGEAR_FORMS, MOUNT_POSITIONS, VISIBILITY_STATES as HEAD_VIS_STATES,
+    check_desc_head, clean_structure_head,
+)
 from tools.gear_recognize.head_retrieval import HeadRetriever, make_head_grid  # noqa: E402
-from tools.gear_recognize.legs_prompts import check_desc_legs, clean_structure_legs  # noqa: E402
+from tools.gear_recognize.legs_prompts import (  # noqa: E402
+    GARMENT_FORMS, HEM_LENGTHS, INNER_LEGWEAR, LEG_COVERAGES, OCCLUSION_STATES as LEGS_OCC_STATES,
+    check_desc_legs, clean_structure_legs,
+)
 from tools.gear_recognize.legs_retrieval import LegsRetriever  # noqa: E402
 from tools.gear_recognize.outfit import (  # noqa: E402
     format_body_summary,
@@ -32,7 +44,25 @@ from tools.gear_recognize.outfit import (  # noqa: E402
     recognize_outfit,
     slot_meta_and_desc,
 )
-from tools.gear_recognize.prompts import check_desc, check_top3, clean_structure, parse_top3  # noqa: E402
+from tools.gear_recognize.prompts import (  # noqa: E402
+    BACK_EXT,
+    LENGTHS,
+    check_desc,
+    check_top3,
+    clean_structure,
+    fallback_soft_enums,
+    normalize_vlm_desc as _normalize_raw_vlm_desc,
+    parse_json_object,
+    parse_top3,
+)
+
+SLOT_ENUM_SETS: dict[str, dict[str, set[str]]] = {
+    "body": {"front_length": LENGTHS, "back_extension": BACK_EXT},
+    "legs": {"garment_form": GARMENT_FORMS, "hem_length": HEM_LENGTHS, "inner_legwear": INNER_LEGWEAR, "leg_coverage": LEG_COVERAGES, "occlusion_state": LEGS_OCC_STATES},
+    "feet": {"footwear_form": FOOTWEAR_FORMS, "shaft_height": SHAFT_HEIGHTS, "heel_sole": HEEL_SOLES, "toe_coverage": TOE_COVERAGES, "occlusion_state": FEET_OCC_STATES},
+    "head": {"headgear_form": HEADGEAR_FORMS, "mount_position": MOUNT_POSITIONS, "coverage_scope": COVERAGE_SCOPES, "visibility_state": HEAD_VIS_STATES},
+    "hands": {"handwear_form": HANDWEAR_FORMS, "coverage_length": COVERAGE_LENGTHS, "finger_coverage": FINGER_COVERAGES, "visibility_state": HANDS_VIS_STATES},
+}
 from tools.gear_recognize.retrieval import BodyRetriever, make_comparison_image, make_rerank_grid  # noqa: E402
 from tools.gear_recognize.vlm_client import (  # noqa: E402
     VlmConfig,
@@ -50,45 +80,22 @@ from tools.gear_recognize.vlm_client import (  # noqa: E402
 )
 
 
-def _first_str_if_list(val: Any) -> Any:
-    if isinstance(val, list):
-        for x in val:
-            if isinstance(x, str) and x.strip():
-                return x.strip()
-        return val[0] if val else ""
-    return val
-
-
-def _normalize_raw_vlm_desc(parsed: Any) -> Any:
-    """将 VLM 偶发返回为列表的字符串枚举安全收敛为单个字符串，避免整卡校验失败。"""
-    if not isinstance(parsed, dict):
-        return parsed
-    for k in ("front_length", "back_extension", "perceived_gender"):
-        if k in parsed and isinstance(parsed[k], list):
-            parsed[k] = _first_str_if_list(parsed[k])
-    cl = parsed.get("color_layout")
-    if isinstance(cl, dict):
-        for k in ("pattern_type", "metal_accent"):
-            if k in cl and isinstance(cl[k], list):
-                cl[k] = _first_str_if_list(cl[k])
-    regs = parsed.get("regions")
-    if isinstance(regs, dict):
-        for rv in regs.values():
-            if isinstance(rv, dict) and isinstance(rv.get("status"), list):
-                rv["status"] = _first_str_if_list(rv["status"])
-    return parsed
-
-
-def _describe_with_retry(call_fn: Callable[[str | None], dict[str, Any]], check_fn: Callable[[Any], str | None]) -> dict[str, Any]:
+def _describe_with_retry(
+    call_fn: Callable[[str | None], dict[str, Any]],
+    check_fn: Callable[[Any], str | None],
+    slot_enums: dict[str, set[str]] | None = None,
+) -> dict[str, Any]:
     feedback: str | None = None
     last_err = ""
+    last_parsed: Any = None
     for _ in range(3):
         resp = call_fn(feedback)
         try:
-            parsed = _normalize_raw_vlm_desc(json.loads(resp["content"]))
+            parsed = _normalize_raw_vlm_desc(parse_json_object(resp["content"]), enum_sets=slot_enums)
         except Exception as exc:  # noqa: BLE001
             parsed, err = None, f"JSON 解析失败: {exc}"
         else:
+            last_parsed = parsed
             try:
                 err = check_fn(parsed)
             except Exception as exc:  # noqa: BLE001
@@ -97,6 +104,10 @@ def _describe_with_retry(call_fn: Callable[[str | None], dict[str, Any]], check_
             return parsed
         last_err = str(err)
         feedback = last_err
+    if last_parsed is not None:
+        degraded = fallback_soft_enums(last_parsed, slot_enums)
+        if check_fn(degraded) is None:
+            return degraded
     raise RuntimeError(f"VLM Query 描述连续失败：{last_err}")
 
 
@@ -180,6 +191,7 @@ def recognize_body(image_path: Path, index_dir: Path, models_dir: Path, out_dir:
         raw_desc = _describe_with_retry(
             lambda fb: describe_query_v25([views["full_path"], views["body_path"]], vcfg, feedback=fb),
             check_desc,
+            slot_enums=SLOT_ENUM_SETS["body"],
         )
         qdoc = clean_structure(raw_desc)
         cands = BodyRetriever(index_dir).retrieve_top9(
@@ -245,6 +257,7 @@ def recognize_legs(image_path: Path, index_dir: Path, models_dir: Path, out_dir:
         raw_desc = _describe_with_retry(
             lambda fb: describe_legs_v21(imgs, vcfg, body_summary=body_summary, feedback=fb),
             check_desc_legs,
+            slot_enums=SLOT_ENUM_SETS["legs"],
         )
         qdoc = clean_structure_legs(raw_desc)
         legs_saved = out_dir / f"gear_legs_{ts}.png"
@@ -335,6 +348,7 @@ def recognize_feet(image_path: Path, index_dir: Path, models_dir: Path, out_dir:
         raw_desc = _describe_with_retry(
             lambda fb: describe_feet_v25([views["full_path"], views["feet_path"]], vcfg, feedback=fb),
             check_desc_feet,
+            slot_enums=SLOT_ENUM_SETS["feet"],
         )
         qdoc = clean_structure_feet(raw_desc)
         feet_saved = out_dir / f"gear_feet_{ts}.png"
@@ -377,6 +391,7 @@ def recognize_head(image_path: Path, index_dir: Path, models_dir: Path, out_dir:
         raw_desc = _describe_with_retry(
             lambda fb: describe_head_v25([views["full_path"], views["head_path"]], vcfg, feedback=fb),
             check_desc_head,
+            slot_enums=SLOT_ENUM_SETS["head"],
         )
         qdoc = clean_structure_head(raw_desc)
         head_saved = out_dir / f"gear_head_{ts}.png"
@@ -429,6 +444,7 @@ def recognize_hands(image_path: Path, index_dir: Path, models_dir: Path, out_dir
         raw_desc = _describe_with_retry(
             lambda fb: describe_hands_v25(imgs, vcfg, body_summary=body_summary, feedback=fb),
             check_desc_hands,
+            slot_enums=SLOT_ENUM_SETS["hands"],
         )
         qdoc = clean_structure_hands(raw_desc)
         hands_saved = out_dir / f"gear_hands_{ts}.png"

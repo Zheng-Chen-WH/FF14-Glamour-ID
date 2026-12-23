@@ -32,7 +32,10 @@ from desktop_app.version import (  # noqa: E402
 
 
 def _load_qss(data_root: Path | None = None) -> str:
-    candidates = [app_root() / "theme.qss"]
+    if getattr(sys, "frozen", False):
+        candidates = [bundle_dir() / "theme.qss", app_root() / "theme.qss"]
+    else:
+        candidates = [app_root() / "theme.qss"]
     if data_root is not None:
         candidates.append(data_root / "theme.qss")
     candidates.extend([
@@ -46,7 +49,10 @@ def _load_qss(data_root: Path | None = None) -> str:
 
 
 def _load_app_icon(data_root: Path | None = None) -> QIcon:
-    candidates = [app_root() / "app_icon.ico"]
+    if getattr(sys, "frozen", False):
+        candidates = [bundle_dir() / "app_icon.ico", app_root() / "app_icon.ico"]
+    else:
+        candidates = [app_root() / "app_icon.ico"]
     if data_root is not None:
         candidates.append(data_root / "app_icon.ico")
     candidates.extend([

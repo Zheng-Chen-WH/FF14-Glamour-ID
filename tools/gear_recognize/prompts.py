@@ -154,29 +154,31 @@ def check_desc(desc: object) -> str | None:
     miss = [k for k in need if k not in desc]
     if miss:
         return "缺少字段: " + ",".join(miss)
-    if not isinstance(desc["front_length"], str) or not isinstance(desc["back_extension"], str) or desc["front_length"] not in LENGTHS or desc["back_extension"] not in BACK_EXT:
-        return "长度或延伸枚举非法"
+    for field, allowed in (("front_length", LENGTHS), ("back_extension", BACK_EXT)):
+        val = desc.get(field)
+        if not isinstance(val, str) or val not in allowed:
+            return enum_field_error(field, val, allowed)
     if not isinstance(desc["hem_boundary_certain"], bool):
-        return "hem_boundary_certain 必须为布尔值"
-    if not isinstance(desc["perceived_gender"], str) or desc["perceived_gender"] not in {"male", "female", "unknown"}:
-        return "perceived_gender 非法"
-    cl = desc["color_layout"]
-    if not isinstance(cl, dict) or not isinstance(cl.get("pattern_type"), str) or not isinstance(cl.get("metal_accent"), str) or cl.get("pattern_type") not in PATTERNS or cl.get("metal_accent") not in METALS:
-        return "color_layout 枚举必须为合法字符串"
+        return f"hem_boundary_certain 必须为布尔值，实际为 {desc['hem_boundary_certain']!r}"
+    if not isinstance(desc["perceived_gender"], str) or desc["perceived_gender"] not in _GENDERS:
+        return enum_field_error("perceived_gender", desc.get("perceived_gender"), _GENDERS)
+    cl_error = color_layout_error(desc["color_layout"])
+    if cl_error:
+        return cl_error
     regs = desc["regions"]
     if not isinstance(regs, dict) or set(regs) != set(REGIONS):
         return "regions 必须恰好包含 8 个分区"
     for r in REGIONS:
         v = regs[r]
         if not isinstance(v, dict) or not isinstance(v.get("status"), str) or v.get("status") not in STATUSES:
-            return f"分区状态非法: {r}"
+            return f"分区状态非法: {r} 实际为 {(v or {}).get('status')!r}"
         if not isinstance(v.get("style"), str) or not isinstance(v.get("features"), list) or len(v["features"]) > 4:
             return f"分区文本格式非法: {r}"
     return None
 
 
-def parse_top3(content: str) -> dict[str, Any]:
-    """容错提取 VLM 返回的 Top-3 JSON。"""
+def parse_json_object(content: str) -> Any:
+    """容错提取 JSON 对象：支持去除 Markdown 代码围栏与前后说明文本。"""
     text = (content or "").strip()
     m = re.match(r"^```(?:json)?\s*(.*?)\s*```$", text, flags=re.S | re.I)
     if m:
@@ -188,6 +190,11 @@ def parse_top3(content: str) -> dict[str, Any]:
         if a >= 0 and b > a:
             return json.loads(text[a : b + 1])
         raise
+
+
+def parse_top3(content: str) -> dict[str, Any]:
+    """容错提取 VLM 返回的 Top-3 JSON。"""
+    return parse_json_object(content)
 
 
 def check_top3(data: object, topn: int = 9) -> str | None:
@@ -215,6 +222,235 @@ _COLOR_FAMILY_RULES = (
     ("purple", ("紫", "薰", "藕", "堇")),
 )
 _COLOR_SKIP = {"", "无", "未知", "无法判断", "无法确定"}
+_GENDERS = {"male", "female", "unknown"}
+_NEG_METAL_PREFIX = ("无", "没有", "不含", "未见", "none", "no ")
+_PATTERN_ALIASES = {
+    "纯色": "纯色", "单色": "纯色", "素色": "纯色",
+    "双色拼接": "双色拼接", "双色": "双色拼接", "拼色": "双色拼接", "拼接": "双色拼接", "多色": "双色拼接", "三色": "双色拼接",
+    "撞色滚边": "撞色滚边", "滚边": "撞色滚边", "撞色": "撞色滚边",
+    "条纹": "条纹", "竖条纹": "条纹", "横条纹": "条纹",
+    "格纹": "格纹", "格子": "格纹", "方格": "格纹", "棋盘格": "格纹", "菱格": "格纹", "菱形": "格纹", "千鸟": "格纹",
+    "印花暗纹": "印花暗纹", "暗纹": "印花暗纹", "印花": "印花暗纹", "花纹": "印花暗纹",
+    "渐变": "渐变", "渐变色": "渐变",
+    "无法判断": "无法判断", "无法确定": "无法判断", "未知": "无法判断", "不确定": "无法判断",
+}
+_METAL_ALIASES = {
+    "无": "无", "无金属": "无", "没有金属": "无", "不含金属": "无",
+    "金色": "金色", "金": "金色", "黄金": "金色", "玫瑰金": "金色", "黄铜": "金色",
+    "银色": "银色", "银": "银色",
+    "深色金属": "深色金属", "深色": "深色金属", "黑金属": "深色金属", "暗色金属": "深色金属",
+    "青铜": "深色金属", "古铜": "深色金属", "铜": "深色金属", "黑铁": "深色金属", "暗铁": "深色金属", "枪灰": "深色金属", "铁": "深色金属",
+    "混合": "混合", "金银": "混合", "金加银": "混合", "mixed": "混合",
+    "无法判断": "无法判断", "无法确定": "无法判断", "未知": "无法判断", "不确定": "无法判断",
+}
+_GENDER_ALIASES = {
+    "male": "male", "m": "male", "男": "male", "男性": "male", "男装": "male",
+    "female": "female", "f": "female", "女": "female", "女性": "female", "女装": "female",
+    "unknown": "unknown", "unisex": "unknown", "未知": "unknown", "无法判断": "unknown", "通用": "unknown", "中性": "unknown",
+}
+_STATUS_ALIASES = {
+    "present": "present", "visible": "present", "可见": "present", "有": "present",
+    "absent": "absent", "none": "absent", "缺失": "absent", "无": "absent", "不可见": "absent",
+    "occluded": "occluded", "hidden": "occluded", "遮挡": "occluded", "被遮挡": "occluded",
+}
+_PAREN_TAIL_RE = re.compile(r"[（(][^）)]*[）)]\s*$")
+
+
+def enum_field_error(field: str, value: Any, allowed: set[str]) -> str:
+    """生成统一的枚举错误文案（字段名 + 允许值 + 实际值）。"""
+    return f"{field} 须为字符串枚举（{'/'.join(sorted(allowed))}），实际为 {value!r}"
+
+
+def _first_text(value: Any) -> Any:
+    if isinstance(value, list):
+        return next((item.strip() for item in value if isinstance(item, str) and item.strip()), "")
+    if isinstance(value, str):
+        return value.strip().strip('"').strip("'").strip("“”")
+    return value
+
+
+def _canonical_enum(value: Any, aliases: dict[str, str], neg_prefix: tuple[str, ...] = ()) -> Any:
+    text = _first_text(value)
+    if not isinstance(text, str) or not text:
+        return text
+    if text in set(aliases.values()):
+        return text
+    low = text.lower()
+    if neg_prefix and any(low.startswith(p) for p in neg_prefix):
+        return "无"
+    for alias, target in sorted(aliases.items(), key=lambda item: len(item[0]), reverse=True):
+        if alias.lower() in low:
+            return target
+    return text
+
+
+def coerce_enum_value(value: Any, allowed: set[str], aliases: dict[str, str] | None = None) -> Any:
+    """将 VLM 枚举收敛至 allowed：支持列表首项、去括号说明、别名映射与复合「或」枚举唯一匹配。"""
+    text = _first_text(value)
+    if not isinstance(text, str) or not text:
+        return text
+    if text in allowed:
+        return text
+    stripped = _PAREN_TAIL_RE.sub("", text).strip()
+    if stripped in allowed:
+        return stripped
+    low = text.lower()
+    if aliases:
+        if low in aliases and aliases[low] in allowed:
+            return aliases[low]
+        for alias, target in sorted(aliases.items(), key=lambda item: len(item[0]), reverse=True):
+            if alias.lower() in low and target in allowed:
+                return target
+    # 对「短靴或中筒靴」「头花发卡或蝴蝶结」等复合枚举做子项精确/包含唯一匹配
+    if stripped:
+        hits = []
+        for cand in allowed:
+            parts = [p.strip() for p in cand.split("或") if p.strip()]
+            if any(stripped == p or (len(stripped) >= 2 and (stripped in p or p in stripped)) for p in parts):
+                hits.append(cand)
+        if len(hits) == 1:
+            return hits[0]
+    return text
+
+
+def normalize_color_layout(value: Any) -> Any:
+    """把 VLM 常见的枚举数组、带说明文字和 JSON 字符串收敛回 Schema 值。"""
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except json.JSONDecodeError:
+            return value
+    if isinstance(value, list):
+        value = next((item for item in value if isinstance(item, dict)), value)
+    if not isinstance(value, dict):
+        return value
+    out = dict(value)
+    out["pattern_type"] = _canonical_enum(out.get("pattern_type"), _PATTERN_ALIASES)
+    out["metal_accent"] = _canonical_enum(out.get("metal_accent"), _METAL_ALIASES, neg_prefix=_NEG_METAL_PREFIX)
+    if "primary_color" in out:
+        out["primary_color"] = _first_text(out["primary_color"])
+    secondary = out.get("secondary_colors")
+    if isinstance(secondary, str):
+        out["secondary_colors"] = [secondary.strip()] if secondary.strip() else []
+    elif isinstance(secondary, list):
+        out["secondary_colors"] = [item.strip() for item in secondary if isinstance(item, str) and item.strip()]
+    return out
+
+
+_ENUM_FIELDS = (
+    "front_length", "back_extension", "perceived_gender", "headgear_form", "mount_position",
+    "coverage_scope", "visibility_state", "handwear_form", "coverage_length", "finger_coverage",
+    "garment_form", "hem_length", "inner_legwear", "leg_coverage", "occlusion_state",
+    "footwear_form", "shaft_height", "heel_sole", "toe_coverage",
+)
+
+
+def _normalize_bool(value: Any) -> Any:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        low = value.strip().lower()
+        if low in {"true", "yes", "1", "是"}:
+            return True
+        if low in {"false", "no", "0", "否"}:
+            return False
+    return value
+
+
+def _normalize_regions(regions: Any) -> Any:
+    if not isinstance(regions, dict):
+        return regions
+    for region in regions.values():
+        if not isinstance(region, dict):
+            continue
+        st = _first_text(region.get("status"))
+        if isinstance(st, str):
+            region["status"] = _STATUS_ALIASES.get(st.lower(), st.lower())
+        style = region.get("style")
+        if not isinstance(style, str):
+            region["style"] = "" if style is None else str(_first_text(style))
+        feats = region.get("features")
+        if isinstance(feats, str):
+            region["features"] = [feats.strip()] if feats.strip() else []
+        elif isinstance(feats, list):
+            cleaned = [str(x).strip() for x in feats if x is not None and str(x).strip()]
+            region["features"] = cleaned[:4]
+    return regions
+
+
+def _normalize_distinctive(items: Any) -> Any:
+    if not isinstance(items, list):
+        return items
+    out = []
+    for raw in items[:5]:
+        if isinstance(raw, dict):
+            out.append({
+                "region": str(raw.get("region") or ""),
+                "text": str(raw.get("text") or ""),
+                "structural_count": str(raw.get("structural_count") or ""),
+            })
+    return out
+
+
+def normalize_vlm_desc(parsed: Any, enum_sets: dict[str, set[str]] | None = None) -> Any:
+    """收敛 VLM 常见类型漂移：枚举数组、括号说明、布尔字符串、超长 features 与 color_layout 别名。"""
+    if not isinstance(parsed, dict):
+        return parsed
+    for key in _ENUM_FIELDS:
+        if key not in parsed:
+            continue
+        if isinstance(parsed[key], list):
+            parsed[key] = _first_text(parsed[key])
+        if key == "perceived_gender":
+            parsed[key] = coerce_enum_value(parsed[key], _GENDERS, _GENDER_ALIASES)
+        elif enum_sets and key in enum_sets:
+            parsed[key] = coerce_enum_value(parsed[key], enum_sets[key])
+        elif isinstance(parsed[key], str):
+            parsed[key] = _PAREN_TAIL_RE.sub("", parsed[key]).strip() or parsed[key]
+    if "hem_boundary_certain" in parsed:
+        parsed["hem_boundary_certain"] = _normalize_bool(parsed["hem_boundary_certain"])
+    if "color_layout" in parsed:
+        parsed["color_layout"] = normalize_color_layout(parsed["color_layout"])
+    if "regions" in parsed:
+        parsed["regions"] = _normalize_regions(parsed["regions"])
+    if "distinctive" in parsed:
+        parsed["distinctive"] = _normalize_distinctive(parsed["distinctive"])
+    if "summary" in parsed and not isinstance(parsed["summary"], str):
+        parsed["summary"] = "" if parsed["summary"] is None else str(parsed["summary"])
+    return parsed
+
+
+def fallback_soft_enums(parsed: Any, slot_enums: dict[str, set[str]] | None = None) -> Any:
+    """末次重试仍失败时，将不参与检索打分的非法软枚举安全降级为「无法判断」/「unknown」。"""
+    if not isinstance(parsed, dict):
+        return parsed
+    out = copy.deepcopy(parsed)
+    cl = out.get("color_layout")
+    if isinstance(cl, dict):
+        if cl.get("pattern_type") not in PATTERNS:
+            cl["pattern_type"] = "无法判断"
+        if cl.get("metal_accent") not in METALS:
+            cl["metal_accent"] = "无法判断"
+    if out.get("perceived_gender") not in _GENDERS:
+        out["perceived_gender"] = "unknown"
+    if slot_enums:
+        for field, allowed in slot_enums.items():
+            val = out.get(field)
+            if field in out and (not isinstance(val, str) or val not in allowed):
+                if "无法判断" in allowed:
+                    out[field] = "无法判断"
+    return out
+
+
+def color_layout_error(color_layout: Any) -> str | None:
+    """返回带字段名、实际值和允许值的 color_layout 校验错误。"""
+    if not isinstance(color_layout, dict):
+        return f"color_layout 须为对象，实际为 {type(color_layout).__name__}"
+    for field, allowed in (("pattern_type", PATTERNS), ("metal_accent", METALS)):
+        value = color_layout.get(field)
+        if not isinstance(value, str) or value not in allowed:
+            return enum_field_error(f"color_layout.{field}", value, allowed)
+    return None
 
 
 def _text_to_families(text: str) -> set[str]:

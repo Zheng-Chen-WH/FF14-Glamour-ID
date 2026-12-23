@@ -4,7 +4,7 @@ from __future__ import annotations
 import copy
 from typing import Any
 
-from .prompts import EMPTY_STYLE, METALS, PATTERNS, STATUSES, clean_text
+from .prompts import EMPTY_STYLE, STATUSES, clean_text, color_layout_error, enum_field_error
 
 REGIONS_LEGS = (
     "waist_hip",
@@ -159,12 +159,12 @@ def check_desc_legs(desc: object) -> str | None:
     checks = (("garment_form", GARMENT_FORMS), ("hem_length", HEM_LENGTHS), ("inner_legwear", INNER_LEGWEAR), ("occlusion_state", OCCLUSION_STATES))
     for field, allowed in checks:
         if not isinstance(desc[field], str) or desc[field] not in allowed:
-            return f"{field} 须为合法枚举字符串"
+            return enum_field_error(field, desc.get(field), allowed)
     if "leg_coverage" in desc and (not isinstance(desc["leg_coverage"], str) or desc["leg_coverage"] not in LEG_COVERAGES):
-        return f"leg_coverage 须为合法枚举字符串: {desc.get('leg_coverage')}"
+        return enum_field_error("leg_coverage", desc.get("leg_coverage"), LEG_COVERAGES)
     if not isinstance(desc["perceived_gender"], str) or desc["perceived_gender"] not in {"male", "female", "unknown"}:
-        return "perceived_gender 非法"
-    cl = desc["color_layout"]
-    if not isinstance(cl, dict) or not isinstance(cl.get("pattern_type"), str) or cl.get("pattern_type") not in PATTERNS or not isinstance(cl.get("metal_accent"), str) or cl.get("metal_accent") not in METALS:
-        return "color_layout 枚举须为字符串"
+        return enum_field_error("perceived_gender", desc.get("perceived_gender"), {"male", "female", "unknown"})
+    cl_error = color_layout_error(desc["color_layout"])
+    if cl_error:
+        return cl_error
     return _check_regions_legs(desc["regions"])

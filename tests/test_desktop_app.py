@@ -390,15 +390,36 @@ class TestBootstrapAndPublish(unittest.TestCase):
             "PATH": r"C:\Windows\System32;C:\Users\u\AppData\Local\Temp\_MEI12345;D:\bin",
             "_MEIPASS": r"C:\Users\u\AppData\Local\Temp\_MEI12345",
             "_MEIPASS2": r"C:\Users\u\AppData\Local\Temp\_MEI12345",
+            "_meipass2": r"C:\Users\u\AppData\Local\Temp\_MEI12345",
             "_PYI_APPLICATION_HOME_DIR": r"C:\Users\u\AppData\Local\Temp\_MEI12345",
             "TCL_LIBRARY": r"C:\Users\u\AppData\Local\Temp\_MEI12345\tcl",
+            "QT_PLUGIN_PATH": r"C:\Users\u\AppData\Local\Temp\_MEI12345\PySide6\plugins",
+            "QML2_IMPORT_PATH": r"D:\Qt\qml",
+            "PYTHONHOME": r"C:\Users\u\AppData\Local\Temp\_MEI12345",
+            "SSL_CERT_FILE": r"C:\Users\u\AppData\Local\Temp\_MEI12345\certifi\cacert.pem",
             "KEEP_VAR": "ok",
         }
         cleaned = dupd_bin._clean_restart_env(dirty)
-        for k in ("_MEIPASS", "_MEIPASS2", "_PYI_APPLICATION_HOME_DIR", "TCL_LIBRARY"):
+        for k in ("_MEIPASS", "_MEIPASS2", "_meipass2", "_PYI_APPLICATION_HOME_DIR", "TCL_LIBRARY", "QT_PLUGIN_PATH", "PYTHONHOME", "SSL_CERT_FILE"):
             self.assertNotIn(k, cleaned)
         self.assertNotIn("_MEI12345", cleaned["PATH"])
+        self.assertEqual(cleaned["QML2_IMPORT_PATH"], r"D:\Qt\qml")
         self.assertEqual(cleaned["KEEP_VAR"], "ok")
+
+        from desktop_app import main as dmain
+        with tempfile.TemporaryDirectory() as tmp_qss:
+            bdir = Path(tmp_qss) / "bundle"
+            adir = Path(tmp_qss) / "app"
+            bdir.mkdir()
+            adir.mkdir()
+            (bdir / "theme.qss").write_text("/* new-bundle */", encoding="utf-8")
+            (adir / "theme.qss").write_text("/* stale-disk */", encoding="utf-8")
+            with (
+                mock.patch.object(dmain.sys, "frozen", True, create=True),
+                mock.patch.object(dmain, "bundle_dir", return_value=bdir),
+                mock.patch.object(dmain, "app_root", return_value=adir),
+            ):
+                self.assertEqual(dmain._load_qss(), "/* new-bundle */")
 
         with tempfile.TemporaryDirectory() as tmp:
             idx = Path(tmp)
@@ -426,6 +447,23 @@ class TestBootstrapAndPublish(unittest.TestCase):
             self.assertIn("7.4-v9", win.version_lbl.text())
             self.assertIn("7.4-v9", win.windowTitle())
             win.close()
+
+    def test_main_window_starts_worker_after_ui_paint_delay(self) -> None:
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        from PySide6.QtWidgets import QApplication
+        from desktop_app import main_window as mwindow
+
+        _app = QApplication.instance() or QApplication([])
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.object(mwindow, "QTimer") as timer:
+                win = mwindow.MainWindow(cfg=dcfg.default_config(), data_root=Path(tmp), start_worker=True)
+                timer.singleShot.assert_called_once_with(250, win.start_background_services)
+                with mock.patch.object(win._worker, "start") as worker_start:
+                    win.start_background_services()
+                    win.start_background_services()
+                    worker_start.assert_called_once()
+                    timer.singleShot.assert_called_with(1500, win._silent_check_update)
+                win.close()
 
 
 if __name__ == "__main__":

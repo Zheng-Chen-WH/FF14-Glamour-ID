@@ -12,15 +12,27 @@ from pathlib import Path
 
 PROTECTED_DIRS = {"models", "data", "runtime", "cache"}
 SYNCHRONIZE = 0x00100000
-_PYI_ENV_KEYS = ("_MEIPASS", "_MEIPASS2", "TCL_LIBRARY", "TK_LIBRARY")
+_PYI_ENV_KEYS = {"_MEIPASS", "_MEIPASS2", "TCL_LIBRARY", "TK_LIBRARY"}
+_TEMP_PATH_KEYS = {
+    "QT_PLUGIN_PATH", "QML2_IMPORT_PATH", "QT_QPA_PLATFORM_PLUGIN_PATH",
+    "LD_LIBRARY_PATH", "LIBPATH", "DYLD_LIBRARY_PATH",
+}
 
 
 def _clean_restart_env(base_env: dict[str, str] | None = None) -> dict[str, str]:
-    """清除 PyInstaller 单文件临时解包环境变量，确保重启后的新版 EXE 重新解包。"""
+    """清除 PyInstaller 单文件临时解包环境变量及任意指向 _MEI 的路径，确保新版 EXE 重新解包。"""
     env = dict(os.environ if base_env is None else base_env)
-    for k in list(env.keys()):
-        if k in _PYI_ENV_KEYS or k.startswith("_PYI_"):
-            env.pop(k, None)
+    for key in list(env.keys()):
+        upper = key.upper()
+        val = env[key]
+        if upper == "PATH":
+            continue
+        if upper in _PYI_ENV_KEYS or upper.startswith("_PYI_") or upper.startswith("_MEI"):
+            env.pop(key, None)
+        elif upper in _TEMP_PATH_KEYS and "_MEI" in val.upper():
+            env.pop(key, None)
+        elif "_MEI" in val.upper():
+            env.pop(key, None)
     path_val = env.get("PATH") or ""
     if path_val:
         parts = [p for p in path_val.split(os.pathsep) if "_MEI" not in p.upper()]
@@ -105,6 +117,7 @@ def main(argv: list[str] | None = None) -> int:
             [args.restart],
             cwd=str(Path(args.restart).resolve().parent),
             env=_clean_restart_env(),
+            close_fds=True,
         )
     return 0
 

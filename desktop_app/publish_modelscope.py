@@ -14,7 +14,7 @@ PORTABLE_DIR = ROOT / "dist" / "FF14GlamourID"
 RELEASE_DIR = ROOT / "ms_release"
 VISION_MODELS = ("facebook--dinov3-vitb16-pretrain-lvd1689m", "usyd-community--vitpose-base-simple")
 DEFAULT_REPO = "Dendrobiumnobile/ff14-glamour-id-releases"
-DEFAULT_NOTES = "v1.1.0 + 索引 7.4-v5：新增真·同模与相似版型平替双入口（支持装备名与描述搜索）、装备卡可交易/可制作/可染色标签、BestCraft 风格无边框侧栏 UI，并修复更新后 UI 版本号未刷新的问题"
+DEFAULT_NOTES = "v1.1.1（索引 7.4-v5）：强化 VLM 全槽位结构化描述容错（否定词防反转/复合枚举归一化/JSON 围栏与外层文本提取/features 截断/末次软枚举降级）、整套识别单部位异常隔离、更新重启 _MEI 环境彻底清理、首帧绘制后延迟启动识别引擎"
 
 
 def _sha256(path: Path) -> str:
@@ -78,7 +78,7 @@ def _build_heavy_packs(portable_dir: Path, release_dir: Path, base_url: str, ski
 
 
 def build_release(
-    app_version: str = "1.1.0",
+    app_version: str = "1.1.1",
     index_version: str = "7.4-v5",
     repo: str = DEFAULT_REPO,
     notes: str = DEFAULT_NOTES,
@@ -141,7 +141,7 @@ def build_release(
 def main() -> int:
     ap = argparse.ArgumentParser(description="生成魔搭社区（ModelScope）单文件免解压版发布包")
     ap.add_argument("--repo", default=DEFAULT_REPO, help="魔搭公开数据集路径（namespace/dataset）")
-    ap.add_argument("--app-version", default="1.1.0", help="应用版本号")
+    ap.add_argument("--app-version", default="1.1.1", help="应用版本号")
     ap.add_argument("--index-version", default="7.4-v5", help="装备索引版本号")
     ap.add_argument("--notes", default=DEFAULT_NOTES, help="更新说明")
     ap.add_argument("--skip-heavy", action="store_true", help="复用已有的 runtime/model 分包 zip")
