@@ -145,6 +145,8 @@ class TestGearSimilar(unittest.TestCase):
             hits = eng.suggest_items("喇叭裤", slot="all", limit=10)
             self.assertEqual(hits[0]["item_id"], 1001)
             self.assertEqual(len(hits), 3)
+            multi = eng.suggest_items("喇叭 复制", slot="all", limit=10)
+            self.assertEqual([h["item_id"] for h in multi], [1002])
 
             res = eng.find_similar_by_item(slot="legs", item_id=1001, out_dir=root / "out")
             self.assertTrue(res["ok"])

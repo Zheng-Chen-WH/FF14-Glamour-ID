@@ -448,6 +448,51 @@ class TestBootstrapAndPublish(unittest.TestCase):
             self.assertIn("7.4-v9", win.windowTitle())
             win.close()
 
+    def test_item_catalog_single_char_and_multi_token_search(self) -> None:
+        from desktop_app.item_catalog import ItemCatalog
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "legs").mkdir(parents=True)
+            (root / "body").mkdir(parents=True)
+            legs_groups = [
+                {
+                    "sid": 180, "mask": 0x3FF, "variants": ["e0180_m3ff_U"],
+                    "aliases": [
+                        {"item_id": 7201, "name": "亚拉戈高位治愈喇叭裤", "dye_count": 0, "gender_lock": "none"},
+                        {"item_id": 13871, "name": "亚拉戈高位治愈喇叭裤（复制品）", "dye_count": 1, "gender_lock": "none"},
+                    ],
+                },
+                {
+                    "sid": 213, "mask": 0x3FF, "variants": ["e0213_m3ff_U"],
+                    "aliases": [{"item_id": 9001, "name": "喇叭软甲裤", "dye_count": 1, "gender_lock": "none"}],
+                },
+            ]
+            body_groups = [
+                {
+                    "sid": 50, "mask": 0x3FF, "variants": ["e0050_m3ff_U"],
+                    "aliases": [{"item_id": 5001, "name": "亚拉戈治愈外套", "dye_count": 2, "gender_lock": "none"}],
+                },
+            ]
+            (root / "legs" / "groups.json").write_text(json.dumps(legs_groups, ensure_ascii=False), encoding="utf-8")
+            (root / "body" / "groups.json").write_text(json.dumps(body_groups, ensure_ascii=False), encoding="utf-8")
+            (root / "item_meta.json").write_text(json.dumps({"marketable": [13871, 5001], "craftable": [13871]}), encoding="utf-8")
+
+            cat = ItemCatalog(root)
+            # 1 字起搜
+            hits_1 = cat.search("喇", slot="all")
+            self.assertEqual(len(hits_1), 3)
+            self.assertEqual(hits_1[0]["name"], "喇叭软甲裤")
+            # 空格多字段 AND 匹配（乱序也命中）
+            hits_multi = cat.search("喇叭 亚拉戈", slot="all")
+            self.assertEqual([h["item_id"] for h in hits_multi], [7201, 13871])
+            self.assertTrue(hits_multi[1]["marketable"])
+            self.assertTrue(hits_multi[1]["craftable"])
+            self.assertEqual(hits_multi[1]["same_model_count"], 1)
+            # 部位过滤
+            hits_body = cat.search("亚拉戈", slot="body")
+            self.assertEqual([h["item_id"] for h in hits_body], [5001])
+
     def test_main_window_starts_worker_after_ui_paint_delay(self) -> None:
         os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
         from PySide6.QtWidgets import QApplication

@@ -363,11 +363,12 @@ class SimilarEngine:
         return entry
 
     def suggest_items(self, query: str, slot: str = "all", limit: int = 20) -> list[dict[str, Any]]:
-        """按装备名进行 exact -> prefix -> contains 实时联想补全。"""
+        """按装备名进行 1 字及空格多字段 AND 联想补全（精确>前缀>子串>多词包含）。"""
         q = str(query or "").strip().lower()
         if not q:
             return []
-        exact, prefix, contains = [], [], []
+        tokens = [t for t in q.split() if t]
+        exact, prefix, contains, multi = [], [], [], []
         seen: set[int] = set()
         for sd in self._iter_slots(slot):
             for gk, grp in sd.groups.items():
@@ -384,11 +385,13 @@ class SimilarEngine:
                         bucket = prefix
                     elif q in nl:
                         bucket = contains
+                    elif len(tokens) > 1 and all(t in nl for t in tokens):
+                        bucket = multi
                     else:
                         continue
                     seen.add(iid)
                     bucket.append(self._build_entry(sd, gk, vid, alias))
-        return (exact + prefix + contains)[: max(1, int(limit))]
+        return (exact + prefix + contains + multi)[: max(1, int(limit))]
 
     def _resolve_target(
         self, slot: str, item_id: int, name: str, group_key: str, variant_id: str,

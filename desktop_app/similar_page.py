@@ -4,7 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QEvent, Qt, QTimer
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from .item_catalog import ItemCatalog
 from .result_cards import (
     SLOT_TITLES,
     build_candidate_card,
@@ -45,6 +46,7 @@ class SimilarPage(QWidget):
         super().__init__(parent)
         self._worker = worker
         self._index_root = index_root
+        self._catalog = ItemCatalog(index_root)
         self._ready = False
         self._last_mode = ""
         self._last_target: dict[str, Any] | None = None
@@ -55,7 +57,7 @@ class SimilarPage(QWidget):
 
         self._suggest_timer = QTimer(self)
         self._suggest_timer.setSingleShot(True)
-        self._suggest_timer.setInterval(180)
+        self._suggest_timer.setInterval(60)
         self._suggest_timer.timeout.connect(self._fire_suggest)
 
         self._build_ui()
@@ -98,14 +100,16 @@ class SimilarPage(QWidget):
         row = QHBoxLayout()
         row.setSpacing(8)
         self.query_edit = QLineEdit()
-        self.query_edit.setPlaceholderText("输入装备名称或外观特征描述，回车搜索...")
+        self.query_edit.setPlaceholderText("输入装备名片段（支持空格多词，如：亚拉戈 喇叭）或特征描述...")
         self.query_edit.textChanged.connect(self._on_text_changed)
-        self.query_edit.returnPressed.connect(self._on_search_auto)
+        self.query_edit.returnPressed.connect(self._on_return_pressed)
+        self.query_edit.installEventFilter(self)
 
         self.slot_combo = QComboBox()
         for code, label in SLOT_OPTIONS:
             self.slot_combo.addItem(label, code)
         self.slot_combo.setMinimumWidth(104)
+        self.slot_combo.currentIndexChanged.connect(self._on_slot_changed)
 
         self.search_btn = QPushButton("搜索同模")
         self.search_btn.setObjectName("PrimaryBtn")
@@ -140,6 +144,7 @@ class SimilarPage(QWidget):
 
     def set_index_root(self, index_root: Path) -> None:
         self._index_root = index_root
+        self._catalog.set_root(index_root)
 
     def set_engine_ready(self, ready: bool) -> None:
         self._ready = bool(ready)
@@ -173,22 +178,77 @@ class SimilarPage(QWidget):
             if w is not None:
                 w.deleteLater()
 
+    def eventFilter(self, obj: Any, event: Any) -> bool:
+        if obj is self.query_edit and event.type() == QEvent.Type.KeyPress and self.suggest_list.isVisible():
+            key = event.key()
+            count = self.suggest_list.count()
+            if key == Qt.Key.Key_Down and count > 0:
+                cur = self.suggest_list.currentRow()
+                self.suggest_list.setCurrentRow((cur + 1) % count)
+                return True
+            if key == Qt.Key.Key_Up and count > 0:
+                cur = self.suggest_list.currentRow()
+                self.suggest_list.setCurrentRow((cur - 1) % count if cur >= 0 else count - 1)
+                return True
+            if key == Qt.Key.Key_Escape:
+                self.suggest_list.setVisible(False)
+                return True
+        return super().eventFilter(obj, event)
+
+    def _on_return_pressed(self) -> None:
+        if self.suggest_list.isVisible() and self.suggest_list.currentRow() >= 0:
+            cur_item = self.suggest_list.currentItem()
+            if cur_item is not None:
+                self._on_suggest_clicked(cur_item)
+                return
+        self._on_search_auto()
+
+    def _on_slot_changed(self) -> None:
+        if not self._suppress_suggest and self.query_edit.text().strip():
+            self._fire_suggest()
+
     def _on_text_changed(self, text: str) -> None:
         if self._suppress_suggest:
             return
-        if not self._ready or len(text.strip()) < 2:
+        if not text.strip():
             self.suggest_list.setVisible(False)
             self._suggest_timer.stop()
             return
         self._suggest_timer.start()
 
+    def _populate_suggest(self, items: list[dict[str, Any]], require_focus: bool = True) -> None:
+        self.suggest_list.clear()
+        if not items or (require_focus and not self.query_edit.hasFocus()):
+            self.suggest_list.setVisible(False)
+            return
+        for it in items:
+            slot_lbl = SLOT_TITLES.get(str(it.get("slot") or ""), "")
+            tags = " · ".join(filter(None, [
+                "可交易" if it.get("marketable") else "",
+                "可制作" if it.get("craftable") else "",
+                "可染" if it.get("dyeable") else "",
+            ]))
+            tail = f"  [{tags}]" if tags else ""
+            lw = QListWidgetItem(f"[{slot_lbl}] {it.get('name', '')}{tail}")
+            lw.setData(Qt.ItemDataRole.UserRole, it)
+            self.suggest_list.addItem(lw)
+        self.suggest_list.setVisible(True)
+
     def _fire_suggest(self) -> None:
         q = self.query_edit.text().strip()
-        if len(q) < 2 or not self._ready:
+        if not q:
+            self.suggest_list.setVisible(False)
             return
-        req = self._worker.send_suggest(q, slot=self._current_slot(), limit=12)
-        if req:
-            self._active_suggest_req = req
+        local_hits = self._catalog.search(q, slot=self._current_slot(), limit=20)
+        if local_hits:
+            self._populate_suggest(local_hits, require_focus=True)
+            return
+        if self._ready:
+            req = self._worker.send_suggest(q, slot=self._current_slot(), limit=20)
+            if req:
+                self._active_suggest_req = req
+        else:
+            self.suggest_list.setVisible(False)
 
     def _on_suggest_clicked(self, list_item: QListWidgetItem) -> None:
         data = list_item.data(Qt.ItemDataRole.UserRole)
@@ -268,23 +328,7 @@ class SimilarPage(QWidget):
     def on_suggest_result(self, req_id: str, data: dict[str, Any]) -> None:
         if req_id != self._active_suggest_req:
             return
-        items = data.get("items") or []
-        self.suggest_list.clear()
-        if not items or not self.query_edit.hasFocus():
-            self.suggest_list.setVisible(False)
-            return
-        for it in items:
-            slot_lbl = SLOT_TITLES.get(str(it.get("slot") or ""), "")
-            tags = " · ".join(filter(None, [
-                "可交易" if it.get("marketable") else "",
-                "可制作" if it.get("craftable") else "",
-                "可染" if it.get("dyeable") else "",
-            ]))
-            tail = f"  [{tags}]" if tags else ""
-            lw = QListWidgetItem(f"[{slot_lbl}] {it.get('name', '')}{tail}")
-            lw.setData(Qt.ItemDataRole.UserRole, it)
-            self.suggest_list.addItem(lw)
-        self.suggest_list.setVisible(True)
+        self._populate_suggest(data.get("items") or [], require_focus=True)
 
     def on_similar_result(self, req_id: str, data: dict[str, Any]) -> None:
         if req_id != self._active_search_req:
