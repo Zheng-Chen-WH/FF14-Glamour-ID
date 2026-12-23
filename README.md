@@ -11,8 +11,6 @@
 - 「同模平替」页支持装备名实时联想、中文外观描述跨部位搜索，并把真·同模别名与跨模型平替分开列出；结果带可交易、可制作、可染色标签。这个检索走本地特征，不调用 VLM。
 - 首次启动可自动从 ModelScope 公开数据集补齐离线运行时、模型和五部位装备索引，之后有新版本只需更新索引包。
 
-![真实识别案例](docs/images/03_real_showcase.png)
-
 ## 使用方式
 
 面向普通玩家的是 Windows 64 位桌面程序。到 [GitHub Releases](https://github.com/Zheng-Chen-WH/FF14-Glamour-ID/releases) 下载 `FF14-Glamour-ID-v*.exe`，双击后按向导操作：
@@ -57,14 +55,10 @@ python -m unittest discover -s tests -v
 
 ## 识别流程
 
-![识别架构](docs/images/01_architecture.png)
-
 1. **本地裁剪**：ViTPose 定位角色关键点，裁出头、身、手、腿、脚；全遮挡或低置信度时走安全回退。
 2. **结构化描述**：用户配置的 VLM 按统一 Schema 记录版型、结构、染色和遮挡状态。
 3. **本地检索**：BGE-M3 文本向量、字符 n-gram 与灰度 DINOv3 特征融合，把全量索引压到少量候选；不可染装备颜色不符时会被降权。
 4. **视觉精排**：把候选的真实素模图拼成 3×3 九宫格交给 VLM 复核，输出 Top-3、遮挡提示和对比图。
-
-更完整的双数据集评测和费用统计见 [docs/BENCHMARK_REPORT.md](docs/BENCHMARK_REPORT.md)。
 
 ## 构建与发布
 
@@ -83,9 +77,9 @@ python desktop_app/publish_modelscope.py --skip-heavy
 | `FF14_GLAMOUR_RUNTIME_SITE_PACKAGES_DIR` | 推理依赖的 `site-packages` 目录 |
 | `FF14_GLAMOUR_VISION_MODELS_DIR` | DINOv3 与 ViTPose 模型目录 |
 
-BGE-M3 默认从 `%USERPROFILE%\.cache\huggingface\hub\models--BAAI--bge-m3\snapshots` 读取。发布打包、ModelScope 目录约定和更新流程见 [docs/MODELSCOPE_UPDATE_GUIDE.md](docs/MODELSCOPE_UPDATE_GUIDE.md)。
+BGE-M3 默认从 `%USERPROFILE%\.cache\huggingface\hub\models--BAAI--bge-m3\snapshots` 读取。
 
-默认更新源在 `desktop_app/version.py` 的 `DEFAULT_MODELSCOPE_REPO` 与 `DEFAULT_UPDATE_URL`。如果你要发布自己的 fork，请把它们改成自己的公开数据集；命名和清单格式见 [docs/MODELSCOPE_UPDATE_GUIDE.md](docs/MODELSCOPE_UPDATE_GUIDE.md)。
+默认更新源在 `desktop_app/version.py` 的 `DEFAULT_MODELSCOPE_REPO` 与 `DEFAULT_UPDATE_URL`。如果你要发布自己的 fork，请把它们改成自己的公开数据集。
 
 `tools/gear_recognize/` 里还保留了 `audit_db.py`、`pack_item_meta.py` 和 `pack_*_index.py` 等建库维护工具。它们不属于运行依赖；需要配合已渲染的 `build/phase*` 产物、`data/gear_index` 或游戏数据使用，路径不合适时通过 `--src` / `--index-root` 等参数指定。
 
@@ -96,7 +90,6 @@ BGE-M3 默认从 `%USERPROFILE%\.cache\huggingface\hub\models--BAAI--bge-m3\snap
 | `desktop_app/` | PySide6 桌面端、首次资源下载、自动更新与打包脚本 |
 | `tools/gear_recognize/` | 五部位提示词、裁剪、检索、精排、遮挡规则与同模/平替检索 |
 | `tests/` | 识别引擎与桌面端的离线单元测试 |
-| `docs/` | 评测报告、ModelScope 发布与自动更新说明、宣传图 |
 | `requirements.txt` | 源码运行所需 Python 依赖 |
 
 ## 隐私与费用

@@ -32,3 +32,6 @@ venv/
 *.env
 .env*
 config.json
+
+# 辅助开发文档、评测与宣传素材（仓库只保留 README 与源码）
+docs/
