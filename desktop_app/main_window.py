@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 from typing import Any
@@ -25,6 +26,8 @@ from PySide6.QtWidgets import (
 )
 
 from .config import load_config
+from .data_dialog import DataManagerDialog
+from .maintenance import DEFAULT_KEEP_RECENT, prune_caches
 from .result_cards import (
     SLOT_TITLES,
     DropImageLabel,
@@ -67,6 +70,7 @@ class MainWindow(QMainWindow):
         self._busy = False
         self._last_cmp_image = ""
         self._services_started = False
+        self._uninstalled = False
 
         self._worker = WorkerBridge(self._root, self)
         self._worker.status_changed.connect(self._on_worker_status)
@@ -97,7 +101,21 @@ class MainWindow(QMainWindow):
             return
         self._services_started = True
         self._worker.start()
+        threading.Thread(
+            target=prune_caches,
+            args=(self._root, DEFAULT_KEEP_RECENT),
+            daemon=True,
+        ).start()
         QTimer.singleShot(1500, self._silent_check_update)
+
+    def bring_to_front(self) -> None:
+        """响应单实例重复启动请求，将主窗口置顶显示。"""
+        if self.isMinimized():
+            self.showNormal()
+        else:
+            self.show()
+        self.raise_()
+        self.activateWindow()
 
     def _refresh_window_title(self) -> None:
         self.setWindowTitle(f"{APP_NAME} v{APP_VERSION}（索引 {self._index_version}）")
@@ -186,13 +204,16 @@ class MainWindow(QMainWindow):
         self.settings_btn = QPushButton("  接口设置")
         self.settings_btn.setObjectName("SideUtilBtn")
         self.settings_btn.clicked.connect(self._on_open_settings)
+        self.data_btn = QPushButton("  数据与卸载")
+        self.data_btn.setObjectName("SideUtilBtn")
+        self.data_btn.clicked.connect(self._on_open_data_manager)
         self.update_btn = QPushButton("  检查更新")
         self.update_btn.setObjectName("SideUtilBtn")
         self.update_btn.clicked.connect(self._on_check_update)
         self.topup_btn = QPushButton("  API 充值")
         self.topup_btn.setObjectName("SideUtilBtn")
         self.topup_btn.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(TOPUP_URL)))
-        for b in (self.settings_btn, self.update_btn, self.topup_btn):
+        for b in (self.settings_btn, self.data_btn, self.update_btn, self.topup_btn):
             lay.addWidget(b)
 
         sep = QFrame()
@@ -472,6 +493,16 @@ class MainWindow(QMainWindow):
         if dlg.exec():
             self._cfg = dlg.result_config()
 
+    def _on_open_data_manager(self) -> None:
+        dlg = DataManagerDialog(self._root, on_before_uninstall=self._worker.stop, parent=self)
+        dlg.exec()
+        if dlg.uninstalled:
+            self._uninstalled = True
+            self.close()
+            app = QApplication.instance()
+            if app is not None:
+                app.quit()
+
     def _silent_check_update(self) -> None:
         self._updater.check(str(self._cfg.get("update_url") or ""), self._index_version, silent=True)
 
@@ -504,4 +535,6 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event: Any) -> None:
         self._worker.stop()
+        if not self._uninstalled:
+            prune_caches(self._root, keep_recent=DEFAULT_KEEP_RECENT)
         super().closeEvent(event)

@@ -670,6 +670,210 @@ class TestBootstrapAndPublish(unittest.TestCase):
             self.assertTrue(win.result_hint_lbl.isHidden())
             win.close()
 
+    def test_maintenance_log_mask_rotation_and_cache_prune(self) -> None:
+        from desktop_app import maintenance as dmaint
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "data"
+            paste_dir = Path(tmp) / "paste"
+            out_dir = root / "cache" / "outputs"
+            out_dir.mkdir(parents=True)
+            paste_dir.mkdir(parents=True)
+
+            # sk-... 脱敏与日志超限滚动截断
+            fake_key = "sk-" + "1234567890abcdef"
+            lp = dmaint.append_log(root, "worker", f"Authorization: Bearer {fake_key} failed", max_bytes=200)
+            self.assertIsNotNone(lp)
+            txt = lp.read_text(encoding="utf-8")
+            self.assertNotIn(fake_key, txt)
+            self.assertIn("sk-***", txt)
+            for i in range(25):
+                dmaint.append_log(root, "worker", f"line-{i:02d}-" + "x" * 20, max_bytes=240)
+            rotated = lp.read_text(encoding="utf-8")
+            self.assertLess(lp.stat().st_size, 320)
+            self.assertIn("line-24", rotated)
+
+            # 65 个文件 -> 保留最新的 50 个
+            for i in range(65):
+                f1 = out_dir / f"cmp_{i:02d}.png"
+                f1.write_bytes(b"img")
+                os.utime(f1, (1000 + i, 1000 + i))
+                f2 = paste_dir / f"paste_{i:02d}.png"
+                f2.write_bytes(b"pst")
+                os.utime(f2, (2000 + i, 2000 + i))
+
+            deleted, freed = dmaint.prune_caches(root, keep_recent=50, paste_dir=paste_dir)
+            self.assertEqual(deleted, 30)
+            self.assertEqual(freed, 90)
+            self.assertEqual(len(list(out_dir.iterdir())), 50)
+            self.assertEqual(len(list(paste_dir.iterdir())), 50)
+            self.assertFalse((out_dir / "cmp_00.png").exists())
+            self.assertTrue((out_dir / "cmp_64.png").exists())
+
+            # clear_all_caches 清空全部临时文件但保留 app.log
+            dl_dir = root / "cache" / "downloads"
+            dl_dir.mkdir(parents=True)
+            (dl_dir / "pkg.zip").write_bytes(b"1234")
+            deleted2, freed2 = dmaint.clear_all_caches(root, paste_dir=paste_dir)
+            self.assertGreaterEqual(deleted2, 101)
+            self.assertGreaterEqual(freed2, 304)
+            self.assertTrue(lp.is_file())
+            self.assertFalse(dl_dir.exists())
+
+    def test_uninstall_local_data_preserves_unrelated_files(self) -> None:
+        from desktop_app import maintenance as dmaint
+
+        with tempfile.TemporaryDirectory() as tmp:
+            # 1) 含 EXE 与用户文件的目录：仅删除软件数据子项，保留 EXE 和用户文件
+            root = Path(tmp) / "portable"
+            cfg_dir = Path(tmp) / "cfg"
+            paste_dir = Path(tmp) / "paste"
+            for sub in ("runtime", "models", "engine", "cache", "data/gear_index"):
+                p = root / sub
+                p.mkdir(parents=True)
+                (p / "f.bin").write_bytes(b"data")
+            (root / "鉴别吧鲶鱼精.exe").write_bytes(b"exe")
+            (root / "user_note.txt").write_text("keep", encoding="utf-8")
+            cfg_dir.mkdir()
+            (cfg_dir / "config.json").write_text("{}", encoding="utf-8")
+            paste_dir.mkdir()
+            (paste_dir / "p.png").write_bytes(b"png")
+
+            usage = dmaint.calc_storage_usage(root, cfg_dir=cfg_dir, paste_dir=paste_dir)
+            self.assertEqual(usage["total"], 25)
+            res = dmaint.uninstall_local_data(root, cfg_dir=cfg_dir, paste_dir=paste_dir)
+            self.assertEqual(res["errors"], [])
+            self.assertEqual(res["freed_bytes"], 25)
+            self.assertTrue((root / "鉴别吧鲶鱼精.exe").is_file())
+            self.assertTrue((root / "user_note.txt").is_file())
+            self.assertFalse((root / "models").exists())
+            self.assertFalse((root / "data").exists())
+            self.assertFalse((cfg_dir / "config.json").exists())
+            self.assertFalse(paste_dir.exists())
+
+            # 2) 名为 FF14GlamourID 且已清空的目录会被一并删除
+            empty_named = Path(tmp) / "FF14GlamourID"
+            (empty_named / "cache").mkdir(parents=True)
+            (empty_named / "cache" / "x.log").write_text("hi", encoding="utf-8")
+            res2 = dmaint.uninstall_local_data(empty_named, cfg_dir=empty_named, paste_dir=Path(tmp) / "no_paste")
+            self.assertEqual(res2["errors"], [])
+            self.assertFalse(empty_named.exists())
+
+    def test_single_instance_guard_activates_first_instance(self) -> None:
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        import uuid
+        from PySide6.QtCore import QEventLoop, QTimer
+        from PySide6.QtWidgets import QApplication
+        from desktop_app.single_instance import SingleInstanceGuard
+
+        app = QApplication.instance() or QApplication([])
+        srv_name = f"FF14GlamourID_Test_{uuid.uuid4().hex[:12]}"
+        g1 = SingleInstanceGuard(server_name=srv_name)
+        g2 = SingleInstanceGuard(server_name=srv_name)
+        try:
+            self.assertTrue(g1.try_acquire())
+            activated = {"hit": False}
+            loop = QEventLoop()
+
+            def _on_act() -> None:
+                activated["hit"] = True
+                loop.quit()
+
+            g1.activate_requested.connect(_on_act)
+            self.assertFalse(g2.try_acquire())
+            QTimer.singleShot(400, loop.quit)
+            loop.exec()
+            app.processEvents()
+            self.assertTrue(activated["hit"])
+        finally:
+            g2.release()
+            g1.release()
+
+    def test_data_manager_dialog_and_sidebar_button(self) -> None:
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        from PySide6.QtWidgets import QApplication, QMessageBox
+        from desktop_app.data_dialog import DataManagerDialog
+        from desktop_app.main_window import MainWindow
+
+        _app = QApplication.instance() or QApplication([])
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "data"
+            cfg_tmp = Path(tmp) / "cfg"
+            (root / "cache" / "outputs").mkdir(parents=True)
+            (root / "cache" / "outputs" / "old.png").write_bytes(b"123456")
+            (root / "models").mkdir(parents=True)
+            (root / "models" / "w.bin").write_bytes(b"abcdef")
+            cfg_tmp.mkdir()
+            (cfg_tmp / "config.json").write_text("{}", encoding="utf-8")
+
+            with mock.patch.dict(os.environ, {"FF14_GLAMOUR_CONFIG_DIR": str(cfg_tmp)}, clear=False):
+                win = MainWindow(cfg=dcfg.default_config(), data_root=root, start_worker=False)
+                self.assertTrue(hasattr(win, "data_btn"))
+                self.assertIn("数据与卸载", win.data_btn.text())
+
+                stopped = {"n": 0}
+                dlg = DataManagerDialog(root, on_before_uninstall=lambda: stopped.__setitem__("n", stopped["n"] + 1))
+                self.assertIn("B", dlg.usage_labels["total"].text())
+                dlg._on_clear_cache()
+                self.assertIn("已清理", dlg.hint_lbl.text())
+                self.assertFalse((root / "cache" / "outputs" / "old.png").exists())
+
+                with (
+                    mock.patch.object(QMessageBox, "warning", return_value=QMessageBox.StandardButton.Yes),
+                    mock.patch.object(QMessageBox, "information"),
+                ):
+                    dlg._on_uninstall()
+                self.assertEqual(stopped["n"], 1)
+                self.assertTrue(dlg.uninstalled)
+                self.assertFalse((root / "models").exists())
+                self.assertFalse((cfg_tmp / "config.json").exists())
+                dlg.close()
+                win.close()
+
+    def test_app_icon_ico_format_and_png_fallback(self) -> None:
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        import struct
+        from PySide6.QtGui import QColor, QImage
+        from PySide6.QtWidgets import QApplication
+        from desktop_app import main as dmain
+
+        _app = QApplication.instance() or QApplication([])
+        ico_path = Path(dmain.__file__).resolve().parent / "assets" / "app_icon.ico"
+        raw = ico_path.read_bytes()
+        res, typ, cnt = struct.unpack_from("<HHH", raw, 0)
+        self.assertEqual((res, typ), (0, 1))
+        self.assertGreaterEqual(cnt, 7)
+        sizes_seen: set[int] = set()
+        for i in range(cnt):
+            bw, bh, _cc, _r, planes, bpp, dsz, doff = struct.unpack_from("<BBBBHHII", raw, 6 + i * 16)
+            sz = bw or 256
+            sizes_seen.add(sz)
+            self.assertEqual(planes, 1, f"frame {sz}px planes 应为 1")
+            self.assertEqual(bpp, 32, f"frame {sz}px bpp 应为 32")
+            magic = raw[doff : doff + 8]
+            if sz <= 128:
+                self.assertEqual(magic[:4], b"\x28\x00\x00\x00", f"{sz}px 应为 BMP DIB")
+            else:
+                self.assertEqual(magic[:8], b"\x89PNG\r\n\x1a\n", f"{sz}px 应为 PNG")
+            self.assertGreater(dsz, 0)
+        for req in (16, 24, 32, 48, 64, 128, 256):
+            self.assertIn(req, sizes_seen)
+
+        ic = dmain._load_app_icon()
+        self.assertFalse(ic.isNull())
+        self.assertFalse(ic.pixmap(32, 32).isNull())
+
+        # 当 .ico 全部缺失时自动回退到 .png 并构造多尺寸图标
+        with tempfile.TemporaryDirectory() as tmp:
+            png = Path(tmp) / "app_icon.png"
+            img = QImage(256, 256, QImage.Format.Format_ARGB32)
+            img.fill(QColor("#e8cc8a"))
+            self.assertTrue(img.save(str(png), "PNG"))
+            with mock.patch.object(dmain, "_candidate_paths", side_effect=lambda fn, _dr=None: [png] if fn == "app_icon.png" else []):
+                fb = dmain._load_app_icon()
+                self.assertFalse(fb.isNull())
+                self.assertIn((32, 32), {(s.width(), s.height()) for s in fb.availableSizes()})
+
 
 if __name__ == "__main__":
     unittest.main()

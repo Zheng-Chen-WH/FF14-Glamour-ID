@@ -12,6 +12,7 @@ from typing import Any
 
 from PySide6.QtCore import QObject, Signal
 
+from .maintenance import append_log
 from .version import resolve_data_root
 
 _CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
@@ -71,7 +72,9 @@ class WorkerBridge(QObject):
                     creationflags=_CREATE_NO_WINDOW,
                 )
             except OSError as exc:
-                self.error_occurred.emit(f"无法启动识别引擎：{exc}", True)
+                msg = f"无法启动识别引擎：{exc}"
+                append_log(self._root, "bridge", msg)
+                self.error_occurred.emit(msg, True)
                 return
             proc = self._proc
         threading.Thread(target=self._reader_loop, args=(proc,), daemon=True).start()
@@ -80,8 +83,10 @@ class WorkerBridge(QObject):
     def _stderr_drain(self, proc: subprocess.Popen[str]) -> None:
         if proc.stderr is None:
             return
-        for _ in proc.stderr:
-            pass
+        for raw in proc.stderr:
+            line = raw.rstrip("\r\n")
+            if line:
+                append_log(self._root, "worker", line)
 
     def _reader_loop(self, proc: subprocess.Popen[str]) -> None:
         assert proc.stdout is not None
@@ -100,7 +105,9 @@ class WorkerBridge(QObject):
             if is_current:
                 self._ready = False
         if is_current and code not in (None, 0):
-            self.error_occurred.emit(f"识别引擎意外退出（退出码 {code}），可点击重新启动。", True)
+            msg = f"识别引擎意外退出（退出码 {code}），可点击重新启动。"
+            append_log(self._root, "bridge", msg)
+            self.error_occurred.emit(msg, True)
 
     def _dispatch_msg(self, msg: dict[str, Any]) -> None:
         mtype = str(msg.get("type") or "")
@@ -117,7 +124,9 @@ class WorkerBridge(QObject):
         elif mtype == "similar_result":
             self.similar_ready.emit(str(msg.get("id") or ""), dict(msg.get("data") or {}))
         elif mtype == "error":
-            self.error_occurred.emit(str(msg.get("error") or "未知错误"), bool(msg.get("fatal")))
+            err_msg = str(msg.get("error") or "未知错误")
+            append_log(self._root, "worker-error", err_msg)
+            self.error_occurred.emit(err_msg, bool(msg.get("fatal")))
 
     def is_ready(self) -> bool:
         with self._lock:

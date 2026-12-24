@@ -212,6 +212,21 @@ QPushButton:disabled {
     color: #6c6356;
 }
 
+#DangerBtn {
+    background-color: rgba(220, 88, 102, 0.16);
+    border: none;
+    border-radius: 8px;
+    color: #f6a4ad;
+    padding: 8px 14px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+#DangerBtn:hover {
+    background-color: rgba(220, 88, 102, 0.28);
+    color: #ffd0d5;
+}
+
 #PrimaryBtn {
     background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
         stop:0 #eccd82, stop:1 #b78d3a);

@@ -18,6 +18,7 @@ TOPUP_URL = "https://platform.deepseek.com/"
 DEFAULT_MODELSCOPE_REPO = "Dendrobiumnobile/ff14-glamour-id-releases"
 DEFAULT_UPDATE_URL = f"https://www.modelscope.cn/datasets/{DEFAULT_MODELSCOPE_REPO}/resolve/master/version.json"
 CONFIG_DIR_NAME = "FF14GlamourID"
+GITHUB_REPO_URL = "https://github.com/Zheng-Chen-WH/FF14-Glamour-ID"
 
 
 def app_root() -> Path:
