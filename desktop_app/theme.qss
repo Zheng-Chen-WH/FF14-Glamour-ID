@@ -389,6 +389,19 @@ QCheckBox::indicator:checked {
     font-size: 12px;
 }
 
+#ProbeStatus {
+    color: #a49780;
+    font-size: 12px;
+}
+
+#ProbeStatus[state="ok"] {
+    color: #74dcff;
+}
+
+#ProbeStatus[state="error"] {
+    color: #f28f98;
+}
+
 /* 三项状态标签胶囊（无边框柔和底色） */
 #StatusTag {
     border: none;

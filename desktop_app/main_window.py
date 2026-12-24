@@ -25,7 +25,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .config import load_config
+from .config import load_config, save_config
 from .data_dialog import DataManagerDialog
 from .maintenance import DEFAULT_KEEP_RECENT, prune_caches
 from .result_cards import (
@@ -39,7 +39,7 @@ from .result_cards import (
 from .setup_dialog import SetupDialog
 from .similar_page import SimilarPage
 from .update_controller import UpdateController
-from .version import APP_NAME, APP_VERSION, TOPUP_URL, app_root, bundle_dir, local_index_version, resolve_data_root
+from .version import APP_NAME, APP_VERSION, TOPUP_URL, app_root, bundle_dir, load_theme_qss, local_index_version, resolve_data_root
 from .worker_bridge import WorkerBridge
 
 SLOTS = [
@@ -204,6 +204,9 @@ class MainWindow(QMainWindow):
         self.settings_btn = QPushButton("  接口设置")
         self.settings_btn.setObjectName("SideUtilBtn")
         self.settings_btn.clicked.connect(self._on_open_settings)
+        self.theme_btn = QPushButton(self._theme_btn_label())
+        self.theme_btn.setObjectName("SideUtilBtn")
+        self.theme_btn.clicked.connect(self._on_toggle_theme)
         self.data_btn = QPushButton("  数据与卸载")
         self.data_btn.setObjectName("SideUtilBtn")
         self.data_btn.clicked.connect(self._on_open_data_manager)
@@ -213,7 +216,7 @@ class MainWindow(QMainWindow):
         self.topup_btn = QPushButton("  API 充值")
         self.topup_btn.setObjectName("SideUtilBtn")
         self.topup_btn.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(TOPUP_URL)))
-        for b in (self.settings_btn, self.data_btn, self.update_btn, self.topup_btn):
+        for b in (self.settings_btn, self.theme_btn, self.data_btn, self.update_btn, self.topup_btn):
             lay.addWidget(b)
 
         sep = QFrame()
@@ -487,6 +490,23 @@ class MainWindow(QMainWindow):
 
     def _results_lay_notice(self, lines: str) -> None:
         self._results_layout.addWidget(build_notice_card("EQP 物理占位提示", lines))
+
+    def _current_theme(self) -> str:
+        t = str(self._cfg.get("theme") or "dark").strip().lower()
+        return t if t in {"dark", "light"} else "dark"
+
+    def _theme_btn_label(self) -> str:
+        return "  深色模式" if self._current_theme() == "light" else "  浅色模式"
+
+    def _on_toggle_theme(self) -> None:
+        new_theme = "light" if self._current_theme() == "dark" else "dark"
+        self._cfg["theme"] = new_theme
+        save_config(self._cfg)
+        app = QApplication.instance()
+        qss = load_theme_qss(new_theme, self._root)
+        if app is not None and qss:
+            app.setStyleSheet(qss)
+        self.theme_btn.setText(self._theme_btn_label())
 
     def _on_open_settings(self) -> None:
         dlg = SetupDialog(self._cfg, parent=self, first_run=False)

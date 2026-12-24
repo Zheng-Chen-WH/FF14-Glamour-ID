@@ -51,6 +51,7 @@ def _prepare_engine_dir(dst: Path) -> Path:
 def _build_onefile_exe(staged_engine: Path) -> Path:
     sep = ";" if os.name == "nt" else ":"
     qss = ROOT / "desktop_app" / "theme.qss"
+    qss_light = ROOT / "desktop_app" / "theme_light.qss"
     assets_dir = ROOT / "desktop_app" / "assets"
     icon_ico = assets_dir / "app_icon.ico"
     icon_png = assets_dir / "app_icon.png"
@@ -65,6 +66,7 @@ def _build_onefile_exe(staged_engine: Path) -> Path:
         "--specpath", str(WORK_DIR / "specs"),
         "--paths", str(ROOT),
         "--add-data", f"{qss}{sep}.",
+        "--add-data", f"{qss_light}{sep}.",
         "--add-data", f"{staged_engine}{sep}bundled_engine",
     ]
     if icon_ico.is_file():
@@ -91,6 +93,7 @@ def _build_onefile_exe(staged_engine: Path) -> Path:
         shutil.rmtree(old_internal, ignore_errors=True)
     (OUT_DIR / "updater.exe").unlink(missing_ok=True)
     shutil.copy2(qss, OUT_DIR / "theme.qss")
+    shutil.copy2(qss_light, OUT_DIR / "theme_light.qss")
     return ONEFILE_EXE
 
 

@@ -40,6 +40,7 @@ def default_config() -> dict[str, Any]:
         "api_key": "",
         "update_url": DEFAULT_UPDATE_URL,
         "data_dir": "",
+        "theme": "dark",
         "timeout_sec": 120,
     }
 
@@ -61,12 +62,15 @@ def _normalize_config(raw: dict[str, Any]) -> dict[str, Any]:
     except (TypeError, ValueError):
         timeout = 120
     data_dir = str(raw.get("data_dir") or "").strip()
+    raw_theme = str(raw.get("theme") or "dark").strip().lower()
+    theme = raw_theme if raw_theme in {"dark", "light"} else "dark"
     base.update({
         "api_base_url": url or DEFAULT_API_BASE_URL,
         "model": model or DEFAULT_MODEL,
         "api_key": key,
         "update_url": update_url,
         "data_dir": data_dir,
+        "theme": theme,
         "timeout_sec": timeout,
     })
     return base

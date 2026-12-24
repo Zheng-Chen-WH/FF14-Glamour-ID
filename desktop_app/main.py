@@ -32,25 +32,13 @@ from desktop_app.version import (  # noqa: E402
     app_root,
     bundle_dir,
     ensure_engine_synced,
+    load_theme_qss,
     resolve_data_root,
 )
 
 
-def _load_qss(data_root: Path | None = None) -> str:
-    if getattr(sys, "frozen", False):
-        candidates = [bundle_dir() / "theme.qss", app_root() / "theme.qss"]
-    else:
-        candidates = [app_root() / "theme.qss"]
-    if data_root is not None:
-        candidates.append(data_root / "theme.qss")
-    candidates.extend([
-        bundle_dir() / "theme.qss",
-        Path(__file__).resolve().parent / "theme.qss",
-    ])
-    for p in candidates:
-        if p.is_file():
-            return p.read_text(encoding="utf-8")
-    return ""
+def _load_qss(data_root: Path | None = None, theme: str = "dark") -> str:
+    return load_theme_qss(theme, data_root)
 
 
 def _set_windows_app_id(app_id: str = "ZhengChen.NamazuGlamourID.1") -> None:
@@ -108,9 +96,10 @@ def _run_smoke_test() -> int:
     icon = _load_app_icon(data_root)
     if not icon.isNull():
         app.setWindowIcon(icon)
-    qss = _load_qss(data_root)
-    if qss:
-        app.setStyleSheet(qss)
+    qss_dark = _load_qss(data_root, theme="dark")
+    qss_light = _load_qss(data_root, theme="light")
+    assert qss_dark and qss_light and qss_dark != qss_light, "深浅主题 QSS 加载异常"
+    app.setStyleSheet(qss_dark)
     dlg = SetupDialog(default_config(), first_run=True)
     assert dlg.api_url_edit.text().strip() == DEFAULT_API_BASE_URL, "默认 API 地址不匹配"
     assert dlg.model_edit.text().strip() == DEFAULT_MODEL, "默认模型名不匹配"
@@ -164,7 +153,7 @@ def main(argv: list[str] | None = None) -> int:
         icon = _load_app_icon(data_root)
         if not icon.isNull():
             app.setWindowIcon(icon)
-        qss = _load_qss(data_root)
+        qss = _load_qss(data_root, theme=str(cfg.get("theme") or "dark"))
         if qss:
             app.setStyleSheet(qss)
 

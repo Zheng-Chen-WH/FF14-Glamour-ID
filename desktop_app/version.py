@@ -10,7 +10,7 @@ from typing import Any
 
 APP_NAME = "鉴别吧鲶鱼精"
 EXE_NAME = "鉴别吧鲶鱼精.exe"
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.0.1"
 INDEX_VERSION_DEFAULT = "7.4-v5"
 DEFAULT_API_BASE_URL = "https://api.deepseek.com"
 DEFAULT_MODEL = "deepseek-flash"
@@ -112,3 +112,22 @@ def local_index_version(root: Path | None = None) -> str:
         return str(data.get("index_version") or data.get("version") or INDEX_VERSION_DEFAULT).strip()
     except (OSError, ValueError):
         return INDEX_VERSION_DEFAULT
+
+
+def load_theme_qss(theme: str = "dark", data_root: Path | None = None) -> str:
+    """按 theme（dark/light）加载对应 QSS；frozen 态优先读取内置资源防止磁盘旧文件覆盖。"""
+    fname = "theme_light.qss" if str(theme or "").strip().lower() == "light" else "theme.qss"
+    if getattr(sys, "frozen", False):
+        candidates = [bundle_dir() / fname, app_root() / fname]
+    else:
+        candidates = [app_root() / fname]
+    if data_root is not None:
+        candidates.append(Path(data_root) / fname)
+    candidates.extend([
+        bundle_dir() / fname,
+        Path(__file__).resolve().parent / fname,
+    ])
+    for p in candidates:
+        if p.is_file():
+            return p.read_text(encoding="utf-8")
+    return ""

@@ -416,9 +416,9 @@ class TestBootstrapAndPublish(unittest.TestCase):
             (bdir / "theme.qss").write_text("/* new-bundle */", encoding="utf-8")
             (adir / "theme.qss").write_text("/* stale-disk */", encoding="utf-8")
             with (
-                mock.patch.object(dmain.sys, "frozen", True, create=True),
-                mock.patch.object(dmain, "bundle_dir", return_value=bdir),
-                mock.patch.object(dmain, "app_root", return_value=adir),
+                mock.patch.object(dver.sys, "frozen", True, create=True),
+                mock.patch.object(dver, "bundle_dir", return_value=bdir),
+                mock.patch.object(dver, "app_root", return_value=adir),
             ):
                 self.assertEqual(dmain._load_qss(), "/* new-bundle */")
 
@@ -873,6 +873,45 @@ class TestBootstrapAndPublish(unittest.TestCase):
                 fb = dmain._load_app_icon()
                 self.assertFalse(fb.isNull())
                 self.assertIn((32, 32), {(s.width(), s.height()) for s in fb.availableSizes()})
+
+    def test_theme_config_qss_and_live_toggle(self) -> None:
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        from PySide6.QtWidgets import QApplication
+        from desktop_app.main_window import MainWindow
+        from desktop_app.setup_dialog import SetupDialog
+
+        _app = QApplication.instance() or QApplication([])
+        dark_qss = dver.load_theme_qss("dark")
+        light_qss = dver.load_theme_qss("light")
+        self.assertIn("#161412", dark_qss)
+        self.assertIn("#f5f4f0", light_qss)
+        self.assertNotEqual(dark_qss, light_qss)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.dict(os.environ, {"FF14_GLAMOUR_CONFIG_DIR": tmp}, clear=False):
+                cfg = dcfg.load_config()
+                self.assertEqual(cfg["theme"], "dark")
+                cfg["theme"] = "invalid_value"
+                dcfg.save_config(cfg)
+                self.assertEqual(dcfg.load_config()["theme"], "dark")
+
+                win = MainWindow(cfg=dcfg.load_config(), data_root=Path(tmp), start_worker=False)
+                self.assertIn("浅色模式", win.theme_btn.text())
+                win._on_toggle_theme()
+                self.assertEqual(dcfg.load_config()["theme"], "light")
+                self.assertIn("深色模式", win.theme_btn.text())
+
+                # 保存 API 设置时不能把用户选的浅色模式冲回暗色
+                dlg = SetupDialog(dcfg.load_config(), first_run=False)
+                dlg.api_key_edit.setText("test-key-keep-light-theme")
+                dlg._on_save()
+                self.assertEqual(dcfg.load_config()["theme"], "light")
+                dlg.close()
+
+                win._on_toggle_theme()
+                self.assertEqual(dcfg.load_config()["theme"], "dark")
+                self.assertIn("浅色模式", win.theme_btn.text())
+                win.close()
 
 
 if __name__ == "__main__":

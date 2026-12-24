@@ -77,7 +77,7 @@ class SetupDialog(QDialog):
         topup_row = QHBoxLayout()
         topup_lbl = QLabel("还没有 Key 或需要充值？")
         topup_lbl.setObjectName("MutedText")
-        topup_link = QLabel(f'<a href="{TOPUP_URL}" style="color:#f0d797;">DeepSeek 开放平台（platform.deepseek.com）</a>')
+        topup_link = QLabel(f'<a href="{TOPUP_URL}" style="color:#2b8cc4;">DeepSeek 开放平台（platform.deepseek.com）</a>')
         topup_link.setOpenExternalLinks(True)
         topup_link.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
         topup_btn = QPushButton("直达充值")
@@ -89,7 +89,7 @@ class SetupDialog(QDialog):
 
         self.status_lbl = QLabel("密钥仅保存在本机用户配置目录（%LOCALAPPDATA%\\FF14GlamourID\\config.json）。")
         self.status_lbl.setWordWrap(True)
-        self.status_lbl.setObjectName("MutedText")
+        self.status_lbl.setObjectName("ProbeStatus")
         root.addWidget(self.status_lbl)
 
         btn_row = QHBoxLayout()
@@ -122,6 +122,7 @@ class SetupDialog(QDialog):
             "api_key": self.api_key_edit.text().strip(),
             "update_url": str(self._result_cfg.get("update_url") or DEFAULT_UPDATE_URL).strip() or DEFAULT_UPDATE_URL,
             "data_dir": str(self._result_cfg.get("data_dir") or "").strip(),
+            "theme": str(self._result_cfg.get("theme") or "dark").strip().lower(),
             "timeout_sec": int(self._result_cfg.get("timeout_sec", 120)),
         }
 
@@ -135,7 +136,9 @@ class SetupDialog(QDialog):
         cfg = self._collect_cfg()
         ok, msg = probe_api(cfg)
         self.status_lbl.setText(msg)
-        self.status_lbl.setStyleSheet("color:#74dcff;" if ok else "color:#f28f98;")
+        self.status_lbl.setProperty("state", "ok" if ok else "error")
+        self.status_lbl.style().unpolish(self.status_lbl)
+        self.status_lbl.style().polish(self.status_lbl)
 
     def _on_save(self) -> None:
         cfg = self._collect_cfg()

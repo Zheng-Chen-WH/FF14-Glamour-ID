@@ -275,6 +275,7 @@ class BodyRetriever:
         region_scale: dict[str, float] | None = None,
         suppress_regions: set[str] | None = None,
         channel_scale: dict[str, float] | None = None,
+        text_quota: int = 2,
     ) -> list[dict[str, Any]]:
         """复用已编码特征执行 BODY 五路 RRF 检索（供 Stage 4 零 Query 重排复用）。"""
         text_full, text_core = self._text_scores(
@@ -285,11 +286,11 @@ class BodyRetriever:
         s_rf = self.db_rgb_full @ q_rf
         cs = channel_scale or {}
         channels = (
-            (0.8 * float(cs.get("text_full", 1.0)), text_full),
-            (0.4 * float(cs.get("text_core", 1.0)), text_core),
+            (1.0 * float(cs.get("text_full", 1.0)), text_full),
+            (0.5 * float(cs.get("text_core", 1.0)), text_core),
             (0.7 * float(cs.get("dinov3_gray_full", 1.0)), s_gf),
             (0.5 * float(cs.get("dinov3_gray_torso", 1.0)), s_gt),
-            (0.4 * float(cs.get("dinov3_rgb_full", 1.0)), s_rf),
+            (0.2 * float(cs.get("dinov3_rgb_full", 1.0)), s_rf),
         )
         rrf = np.zeros(len(self.ug), dtype=np.float64)
         for weight, vec in channels:
@@ -304,12 +305,27 @@ class BodyRetriever:
                 rrf[gi] += weight / (15.0 + rk)
 
         q_layout = qdoc.get("color_layout")
+        pen = np.ones(len(self.ug), dtype=np.float64)
         for gi, gkey in enumerate(self.ug):
             if self.group_max_dye.get(gkey, 0) == 0:
                 if not any(undyeable_color_compatible(q_layout, self.cdescs[j].get("color_layout")) for j in self.by_group[gkey]):
-                    rrf[gi] *= 0.65
+                    pen[gi] = 0.65
+        rrf *= pen
 
-        order = np.argsort(-rrf, kind="stable")[:9]
+        order = [int(gi) for gi in np.argsort(-rrf, kind="stable")[:9]]
+        quota = max(0, int(text_quota))
+        if quota > 0 and len(self.ug) > 0:
+            tf_best = np.full(len(self.ug), -1e9, dtype=np.float64)
+            for j, val in enumerate(text_full):
+                gi = self.gidx[j]
+                if val > tf_best[gi]:
+                    tf_best[gi] = float(val)
+            tf_best *= pen
+            tf_top = [int(gi) for gi in np.argsort(-tf_best, kind="stable")[:quota]]
+            for gi in reversed(tf_top):
+                if gi not in order and order:
+                    order.pop()
+                    order.append(gi)
         out: list[dict[str, Any]] = []
         for pos, gi in enumerate(order, 1):
             gkey = self.ug[gi]
@@ -343,13 +359,15 @@ class BodyRetriever:
         suppress_regions: set[str] | None = None,
         channel_scale: dict[str, float] | None = None,
         return_features: bool = False,
+        text_quota: int = 2,
     ) -> list[dict[str, Any]] | tuple[list[dict[str, Any]], dict[str, Any]]:
         """执行 5 路方案 B 融合检索，返回 Top-9 组与代表变体（可选返回已编码特征）。"""
         q_cross, q_regs = encode_query_text_cpu(qdoc)
         q_gf, q_gt, q_rf = encode_query_dinov3_cpu(body_path, torso_path, dinov3_dir)
         out = self.retrieve_from_features(
             qdoc, q_cross, q_regs, q_gf, q_gt, q_rf,
-            region_scale=region_scale, suppress_regions=suppress_regions, channel_scale=channel_scale,
+            region_scale=region_scale, suppress_regions=suppress_regions,
+            channel_scale=channel_scale, text_quota=text_quota,
         )
         if return_features:
             return out, {"q_cross": q_cross, "q_regs": q_regs, "q_gf": q_gf, "q_gt": q_gt, "q_rf": q_rf}
