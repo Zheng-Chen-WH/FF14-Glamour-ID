@@ -81,7 +81,7 @@ def _copy_tree_safe(src: Path, dst: Path) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="FF14 幻化装备识别器独立自动更新器")
+    ap = argparse.ArgumentParser(description="鉴别吧鲶鱼精独立自动更新器")
     ap.add_argument("--pid", type=int, default=0, help="待等待退出的主程序 PID")
     ap.add_argument("--ppid", type=int, default=0, help="待等待退出的 PyInstaller 父进程 PID")
     ap.add_argument("--src", required=True, help="新版本 EXE 文件或解压目录")

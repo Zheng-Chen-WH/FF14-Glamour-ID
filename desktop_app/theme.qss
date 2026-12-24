@@ -306,6 +306,27 @@ QCheckBox::indicator:checked {
     border: 1px solid rgba(217, 178, 95, 0.55);
 }
 
+#ResultCard[expandable="true"]:hover {
+    background-color: #332a1e;
+    border: 1px solid rgba(232, 198, 120, 0.78);
+}
+
+#ResultCard[alt="true"] {
+    background-color: #1c1915;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 9px;
+}
+
+#ExpandHint {
+    color: #c8b282;
+    font-size: 11px;
+    padding: 1px 6px;
+}
+
+#ExpandHint[expanded="true"] {
+    color: #f0d797;
+}
+
 #SameModelBox {
     background-color: #1b1814;
     border-radius: 10px;
@@ -319,6 +340,15 @@ QCheckBox::indicator:checked {
 #ThumbLabel {
     background-color: #12100e;
     border: none;
+    border-radius: 8px;
+}
+
+#ThumbLabel[zoomable="true"]:hover {
+    border: 1px solid rgba(116, 220, 255, 0.55);
+}
+
+#PreviewImageCanvas {
+    background-color: #12100e;
     border-radius: 8px;
 }
 

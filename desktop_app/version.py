@@ -8,7 +8,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
-APP_NAME = "FF14 幻化装备识别器"
+APP_NAME = "鉴别吧鲶鱼精"
+EXE_NAME = "鉴别吧鲶鱼精.exe"
 APP_VERSION = "1.0.0"
 INDEX_VERSION_DEFAULT = "7.4-v5"
 DEFAULT_API_BASE_URL = "https://api.deepseek.com"

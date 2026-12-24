@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DIST_ROOT = ROOT / "dist"
 OUT_DIR = DIST_ROOT / "FF14GlamourID"
 WORK_DIR = DIST_ROOT / "_pyinstaller_build"
-ONEFILE_EXE = DIST_ROOT / "FF14幻化识别器.exe"
+ONEFILE_EXE = DIST_ROOT / "鉴别吧鲶鱼精.exe"
 
 RUNTIME_PYTHON_DIR = Path(os.environ.get(
     "FF14_GLAMOUR_RUNTIME_PYTHON_DIR", str(ROOT / "vendor" / "runtime" / "python"),
@@ -59,7 +59,7 @@ def _build_onefile_exe(staged_engine: Path) -> Path:
         sys.executable, "-m", "PyInstaller",
         "--noconfirm", "--clean",
         "--onefile", "--windowed",
-        "--name", "FF14幻化识别器",
+        "--name", "鉴别吧鲶鱼精",
         "--distpath", str(stage_dist),
         "--workpath", str(WORK_DIR / "onefile"),
         "--specpath", str(WORK_DIR / "specs"),
@@ -74,16 +74,18 @@ def _build_onefile_exe(staged_engine: Path) -> Path:
     for mod in EXCLUDE_MODS:
         cmd.extend(["--exclude-module", mod])
     cmd.append(str(ROOT / "desktop_app" / "main.py"))
-    print("[build] 运行 PyInstaller (--onefile): FF14幻化识别器.exe")
+    print("[build] 运行 PyInstaller (--onefile): 鉴别吧鲶鱼精.exe")
     subprocess.run(cmd, check=True, cwd=str(ROOT))
-    built_exe = stage_dist / "FF14幻化识别器.exe"
+    built_exe = stage_dist / "鉴别吧鲶鱼精.exe"
     if not built_exe.is_file():
         raise FileNotFoundError(f"PyInstaller 未生成单文件 EXE：{built_exe}")
     DIST_ROOT.mkdir(parents=True, exist_ok=True)
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     shutil.copy2(built_exe, ONEFILE_EXE)
-    shutil.copy2(built_exe, OUT_DIR / "FF14幻化识别器.exe")
-    # 清理旧 --onedir 残留产物
+    shutil.copy2(built_exe, OUT_DIR / "鉴别吧鲶鱼精.exe")
+    # 清理旧品牌名 EXE 残留与旧 --onedir 残留产物
+    (DIST_ROOT / "FF14幻化识别器.exe").unlink(missing_ok=True)
+    (OUT_DIR / "FF14幻化识别器.exe").unlink(missing_ok=True)
     old_internal = OUT_DIR / "_internal"
     if old_internal.exists():
         shutil.rmtree(old_internal, ignore_errors=True)
@@ -196,9 +198,9 @@ def _bundle_index() -> None:
 
 def _write_readme() -> None:
     text = (
-        "FF14 幻化装备识别器（单文件免解压版 / 完整离线目录两用）\n"
-        "========================================================\n\n"
-        "1. 轻量免解压用法：直接把单个「FF14幻化识别器.exe」发给朋友或放到桌面双击即可。\n"
+        "鉴别吧鲶鱼精 — FF14 幻化识别与同模工具（单文件免解压版 / 完整离线目录两用）\n"
+        "=====================================================================\n\n"
+        "1. 轻量免解压用法：直接把单个「鉴别吧鲶鱼精.exe」发给朋友或放到桌面双击即可。\n"
         "   - 首次运行只需填入自己的 DeepSeek sk-... Key，然后会提示下载一次性离线资源（支持改选 D 盘）。\n"
         "   - 默认离线数据存放在 %LOCALAPPDATA%\\FF14GlamourID，绝不弄乱桌面；下完后永久离线运行。\n\n"
         "2. 完整离线用法：直接把整个 FF14GlamourID 文件夹拷到另一台 64 位 Windows 电脑，双击即秒开。\n"
@@ -209,7 +211,7 @@ def _write_readme() -> None:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="构建单文件 FF14幻化识别器.exe 与离线便携目录")
+    ap = argparse.ArgumentParser(description="构建单文件 鉴别吧鲶鱼精.exe 与离线便携目录")
     ap.add_argument("--force-models", action="store_true", help="强制重新导出与复制模型文件")
     args = ap.parse_args()
 

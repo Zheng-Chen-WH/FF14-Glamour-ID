@@ -37,7 +37,7 @@ class SetupDialog(QDialog):
         root.setContentsMargins(24, 22, 24, 20)
         root.setSpacing(14)
 
-        title = QLabel("◆ 欢迎使用 FF14 幻化装备识别器" if first_run else "◆ API 接口设置")
+        title = QLabel("欢迎使用 鉴别吧鲶鱼精" if first_run else "API 接口设置")
         title.setObjectName("AppTitle")
         root.addWidget(title)
 
@@ -99,7 +99,7 @@ class SetupDialog(QDialog):
         test_btn.clicked.connect(self._on_test_conn)
         cancel_btn = QPushButton("退出" if first_run else "取消")
         cancel_btn.clicked.connect(self.reject)
-        save_btn = QPushButton("◆ 保存并开始使用")
+        save_btn = QPushButton("保存并开始使用")
         save_btn.setObjectName("PrimaryBtn")
         save_btn.clicked.connect(self._on_save)
         btn_row.addWidget(reset_btn)

@@ -14,7 +14,7 @@ PORTABLE_DIR = ROOT / "dist" / "FF14GlamourID"
 RELEASE_DIR = ROOT / "ms_release"
 VISION_MODELS = ("facebook--dinov3-vitb16-pretrain-lvd1689m", "usyd-community--vitpose-base-simple")
 DEFAULT_REPO = "Dendrobiumnobile/ff14-glamour-id-releases"
-DEFAULT_NOTES = "v1.0.0 正式发布版（索引 7.4-v5）：五部位图文融合识别、连体衣 EQP 占位联动、真·同模与相似版型平替双入口（支持字段/多词联想下拉与中文描述搜索）、可制作/可交易/可染色标签、纯 CPU 离线检索与魔搭自动更新"
+DEFAULT_NOTES = "鉴别吧鲶鱼精 v1.0.0 正式发布版（索引 7.4-v5）：FF14 幻化图文融合识别（支持点击 #1 展开 #2/#3、点击素模查看大图）、连体衣 EQP 占位联动、真·同模与相似版型平替（字段/多词联想下拉 + 中文描述搜索）、可制作/可交易/可染色标签、纯 CPU 离线检索与魔搭自动更新"
 
 
 def _sha256(path: Path) -> str:
@@ -89,20 +89,20 @@ def build_release(
     """生成单文件 EXE 分发产物、热更新 zip、离线资源分包与 version.json。"""
     if not portable_dir.is_dir():
         raise FileNotFoundError(f"未找到便携版构建目录：{portable_dir}（请先运行 build_portable.py）")
-    exe_src = portable_dir / "FF14幻化识别器.exe"
+    exe_src = portable_dir / "鉴别吧鲶鱼精.exe"
     if not exe_src.is_file():
         raise FileNotFoundError(f"未找到单文件 EXE：{exe_src}")
     release_dir.mkdir(parents=True, exist_ok=True)
     base_url = f"https://www.modelscope.cn/datasets/{repo.strip('/')}/resolve/master"
 
-    lite_exe = release_dir / f"FF14幻化识别器-v{app_version}.exe"
+    lite_exe = release_dir / f"鉴别吧鲶鱼精-v{app_version}.exe"
     print(f"[modelscope] 输出单文件免解压 EXE：{lite_exe.name}")
     shutil.copy2(exe_src, lite_exe)
 
     app_zip = release_dir / f"app-v{app_version}.zip"
     print(f"[modelscope] 打包单文件自更新包：{app_zip.name}")
     with zipfile.ZipFile(app_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
-        zf.write(exe_src, "FF14幻化识别器.exe")
+        zf.write(exe_src, "鉴别吧鲶鱼精.exe")
     app_entry = _pkg_entry(app_zip, base_url, {"version": app_version})
 
     idx_zip = release_dir / f"index-v{index_version}.zip"
@@ -110,9 +110,9 @@ def build_release(
     _zip_dirs([(portable_dir / "data" / "gear_index", "")], idx_zip)
     idx_entry = _pkg_entry(idx_zip, base_url, {"version": index_version})
 
-    # 默认清理旧版本产物（仅在本次新版产物均已生成后执行，避免误删重型共享分包）
+    # 默认清理旧版本及旧品牌名产物（仅在本次新版产物均已生成后执行，避免误删重型共享分包）
     keep_names = {lite_exe.name, app_zip.name, idx_zip.name}
-    for pattern in ("FF14幻化识别器-v*.exe", "app-v*.zip", "index-v*.zip", "FF14GlamourID-v*-Lite.zip"):
+    for pattern in ("鉴别吧鲶鱼精-v*.exe", "FF14幻化识别器-v*.exe", "app-v*.zip", "index-v*.zip", "FF14GlamourID-v*-Lite.zip"):
         for old_file in release_dir.glob(pattern):
             if old_file.is_file() and old_file.name not in keep_names:
                 print(f"[modelscope] 清理旧版本产物：{old_file.name}")

@@ -278,8 +278,8 @@ class TestBootstrapAndPublish(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             pdir = Path(tmp) / "portable"
             rdir = Path(tmp) / "release"
-            (pdir / "FF14幻化识别器.exe").parent.mkdir(parents=True)
-            (pdir / "FF14幻化识别器.exe").write_bytes(b"exe")
+            (pdir / "鉴别吧鲶鱼精.exe").parent.mkdir(parents=True)
+            (pdir / "鉴别吧鲶鱼精.exe").write_bytes(b"exe")
             (pdir / "theme.qss").write_text("QWidget {}", encoding="utf-8")
             (pdir / "engine").mkdir()
             (pdir / "engine" / "worker.py").write_text("# worker", encoding="utf-8")
@@ -297,6 +297,7 @@ class TestBootstrapAndPublish(unittest.TestCase):
             stale_files = (
                 rdir / "app-v0.9.0.zip",
                 rdir / "FF14幻化识别器-v0.9.0.exe",
+                rdir / "鉴别吧鲶鱼精-v0.9.0.exe",
                 rdir / "index-v7.4-v1.zip",
                 rdir / "FF14GlamourID-v0.9.0-Lite.zip",
             )
@@ -316,7 +317,7 @@ class TestBootstrapAndPublish(unittest.TestCase):
                 self.assertTrue((rdir / shared).is_file(), f"共享文件丢失：{shared}")
             manifest = json.loads(ver_path.read_text(encoding="utf-8"))
             self.assertEqual(set(manifest["bootstrap"].keys()), {"runtime", "bge_m3", "vision", "index"})
-            self.assertTrue(manifest["lite"]["url"].endswith("/FF14幻化识别器-v1.0.0.exe"))
+            self.assertTrue(manifest["lite"]["url"].endswith("/鉴别吧鲶鱼精-v1.0.0.exe"))
             for key in ("app", "index", "lite"):
                 self.assertIn("https://www.modelscope.cn/datasets/TestOrg/test-repo/resolve/master/", manifest[key]["url"])
                 fname = manifest[key]["url"].rsplit("/", 1)[-1]
@@ -354,12 +355,12 @@ class TestBootstrapAndPublish(unittest.TestCase):
             root = Path(tmp)
             app_zip = root / "app.zip"
             with zipfile.ZipFile(app_zip, "w") as zf:
-                zf.writestr("FF14幻化识别器.exe", b"new-exe-bytes")
+                zf.writestr("鉴别吧鲶鱼精.exe", b"new-exe-bytes")
             extracted = dupd.extract_app_update(app_zip, root / "stage")
             self.assertTrue(extracted.is_file())
-            self.assertEqual(extracted.name, "FF14幻化识别器.exe")
+            self.assertEqual(extracted.name, "鉴别吧鲶鱼精.exe")
 
-            dst_exe = root / "desktop" / "FF14幻化识别器.exe"
+            dst_exe = root / "desktop" / "鉴别吧鲶鱼精.exe"
             dst_exe.parent.mkdir(parents=True)
             dst_exe.write_bytes(b"old-exe-bytes")
             rc = dupd_bin.main(["--pid", "0", "--src", str(extracted), "--dst", str(dst_exe)])
@@ -509,6 +510,165 @@ class TestBootstrapAndPublish(unittest.TestCase):
                     worker_start.assert_called_once()
                     timer.singleShot.assert_called_with(1500, win._silent_check_update)
                 win.close()
+
+    def test_slot_result_group_expand_and_thumb_preview(self) -> None:
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        from PySide6.QtCore import QPointF, Qt
+        from PySide6.QtGui import QColor, QImage, QMouseEvent
+        from PySide6.QtWidgets import QApplication, QPushButton
+        from desktop_app import main_window as mwindow
+        from desktop_app import result_cards as rc
+
+        app = QApplication.instance() or QApplication([])
+
+        def send_left_click(widget) -> None:
+            pos = QPointF(widget.rect().center())
+            ev_p = QMouseEvent(QMouseEvent.Type.MouseButtonPress, pos, pos, Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+            ev_r = QMouseEvent(QMouseEvent.Type.MouseButtonRelease, pos, pos, Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier)
+            QApplication.sendEvent(widget, ev_p)
+            QApplication.sendEvent(widget, ev_r)
+            app.processEvents()
+
+        def send_left_double_click(widget) -> None:
+            pos = QPointF(widget.rect().center())
+            ev_p = QMouseEvent(QMouseEvent.Type.MouseButtonPress, pos, pos, Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+            ev_r = QMouseEvent(QMouseEvent.Type.MouseButtonRelease, pos, pos, Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier)
+            ev_d = QMouseEvent(QMouseEvent.Type.MouseButtonDblClick, pos, pos, Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+            QApplication.sendEvent(widget, ev_p)
+            QApplication.sendEvent(widget, ev_r)
+            QApplication.sendEvent(widget, ev_d)
+            app.processEvents()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            idx_root = Path(tmp) / "data" / "gear_index"
+            crops = idx_root / "body" / "front_crops"
+            crops.mkdir(parents=True)
+            for vid, col in (("v1", "#c8a050"), ("v2", "#5090c8"), ("v3", "#70b880")):
+                img = QImage(420, 600, QImage.Format.Format_RGB32)
+                img.fill(QColor(col))
+                self.assertTrue(img.save(str(crops / f"{vid}.jpg"), "JPG"))
+
+            top3 = [
+                {"rank": 1, "name": "装备一", "variant_id": "v1", "rrf_score": 0.15, "reason": "r1"},
+                {"rank": 2, "name": "装备二", "variant_id": "v2", "rrf_score": 0.12, "reason": "r2"},
+                {"rank": 3, "name": "装备三", "variant_id": "v3", "rrf_score": 0.10, "reason": "r3"},
+            ]
+            previews: list[tuple[Path, str]] = []
+            similar_hits: list[tuple[str, dict]] = []
+
+            group = rc.SlotResultGroup(
+                "body",
+                top3,
+                idx_root,
+                on_find_similar=lambda s, it: similar_hits.append((s, it)),
+                on_preview=lambda p, t: previews.append((p, t)),
+            )
+            group.resize(680, 140)
+            group.show()
+            app.processEvents()
+
+            self.assertFalse(group.is_expanded())
+            self.assertFalse(group.alts_container.isVisible())
+            self.assertEqual(len(group.alt_cards), 2)
+            self.assertIn("展开 #2 #3", group.primary_card.expand_hint_lbl.text())
+
+            # 折叠态单击 #1 缩略图：触发预览且不触发展开（双击事件也被安全吞掉）
+            send_left_click(group.primary_card.thumb_label)
+            self.assertEqual(len(previews), 1)
+            self.assertEqual(previews[-1][0], crops / "v1.jpg")
+            self.assertIn("装备一", previews[-1][1])
+            self.assertFalse(group.is_expanded())
+            self.assertEqual(group.primary_card.thumb_label.toolTip(), "点击查看大图")
+
+            # 点击「找同模」「复制名称」按钮不会触发展开
+            for btn in group.primary_card.findChildren(QPushButton):
+                btn.click()
+            app.processEvents()
+            self.assertEqual(len(similar_hits), 1)
+            self.assertFalse(group.is_expanded())
+
+            # 点击 #1 卡片展开 #2 / #3
+            send_left_click(group.primary_card)
+            self.assertTrue(group.is_expanded())
+            self.assertTrue(group.alts_container.isVisible())
+            self.assertIn("收起备选", group.primary_card.expand_hint_lbl.text())
+
+            # 展开态单击 #1、#2、#3 缩略图：均触发对应预览且不收起
+            for expected_vid, lbl in (
+                ("v1", group.primary_card.thumb_label),
+                ("v2", group.alt_cards[0].thumb_label),
+                ("v3", group.alt_cards[1].thumb_label),
+            ):
+                send_left_click(lbl)
+                self.assertEqual(previews[-1][0], crops / f"{expected_vid}.jpg")
+                self.assertTrue(group.is_expanded())
+
+            # 再次点击 #1 卡片收起
+            send_left_click(group.primary_card)
+            self.assertFalse(group.is_expanded())
+            self.assertFalse(group.alts_container.isVisible())
+            group.close()
+
+            # 仅 1 个候选时不可展开且无提示
+            solo = rc.SlotResultGroup("body", top3[:1], idx_root)
+            self.assertFalse(solo.primary_card._clickable)
+            self.assertEqual(solo.primary_card.expand_hint_lbl.text(), "")
+            self.assertTrue(solo.primary_card.expand_hint_lbl.isHidden())
+            solo.close()
+
+            # MainWindow 宽窗口下预览弹窗靠右侧弹出，避免遮挡左侧原图；顶部提示随结果显隐
+            win = mwindow.MainWindow(cfg=dcfg.default_config(), data_root=Path(tmp), start_worker=False)
+            win.move(100, 80)
+            win.resize(1160, 760)
+            win.show()
+            app.processEvents()
+            self.assertTrue(win.result_hint_lbl.isHidden())
+
+            from PySide6.QtCore import QRect
+            fake_screen = mock.Mock()
+            fake_screen.availableGeometry.return_value = QRect(0, 0, 1920, 1080)
+            with mock.patch.object(win, "screen", return_value=fake_screen):
+                dlg = rc.ImagePreviewDialog(crops / "v2.jpg", title="[上衣] #2 装备二", parent=win)
+                dlg.show()
+                app.processEvents()
+                self.assertTrue(dlg.canvas.has_image())
+                self.assertFalse(dlg.canvas.pixmap().isNull())
+                self.assertGreaterEqual(dlg.x(), win.x() + win.width() // 3)
+                dlg.resize(700, 900)
+                app.processEvents()
+                accepted = {"ok": False}
+                dlg.accepted.connect(lambda: accepted.__setitem__("ok", True))
+                send_left_double_click(dlg.canvas)
+                self.assertTrue(accepted["ok"])
+                dlg.close()
+
+            win._on_result_ready(
+                "r1",
+                {
+                    "ok": True,
+                    "slot": "outfit",
+                    "elapsed_sec": 12.3,
+                    "slots": {
+                        "head": {"occluded": True, "message": "未检测到"},
+                        "body": {"top3": top3},
+                        "hands": {"occluded": True, "message": "被遮挡"},
+                        "legs": {"top3": top3[:2]},
+                        "feet": {"top3": top3[:1]},
+                    },
+                },
+            )
+            groups = win._results_host.findChildren(rc.SlotResultGroup)
+            self.assertEqual(len(groups), 3)
+            self.assertFalse(win.result_hint_lbl.isHidden())
+            self.assertIn("展开 #2/#3", win.result_hint_lbl.text())
+
+            win._on_result_ready("r2", {"ok": True, "slot": "body", "elapsed_sec": 3.2, "top3": top3})
+            self.assertFalse(win.result_hint_lbl.isHidden())
+            self.assertIn("点击素模缩略图", win.result_hint_lbl.text())
+
+            win._on_result_ready("r3", {"ok": False, "error": "模拟失败"})
+            self.assertTrue(win.result_hint_lbl.isHidden())
+            win.close()
 
 
 if __name__ == "__main__":

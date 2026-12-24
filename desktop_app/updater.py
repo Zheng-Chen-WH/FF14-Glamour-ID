@@ -271,8 +271,10 @@ def extract_app_update(zip_path: Path, stage_dir: Path) -> Path:
     if len(exes) == 1 and not (stage_dir / "_internal").is_dir():
         return exes[0]
     subs = [p for p in stage_dir.iterdir() if p.is_dir()]
-    if len(subs) == 1 and not (stage_dir / "FF14幻化识别器.exe").is_file() and (subs[0] / "FF14幻化识别器.exe").is_file():
-        return subs[0]
+    if len(subs) == 1:
+        for exe_name in ("鉴别吧鲶鱼精.exe", "FF14幻化识别器.exe"):
+            if not (stage_dir / exe_name).is_file() and (subs[0] / exe_name).is_file():
+                return subs[0]
     return stage_dir
 
 

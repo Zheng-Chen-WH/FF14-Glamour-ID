@@ -1,4 +1,4 @@
-"""FF14 幻化装备识别器单文件 EXE 启动入口（支持 --smoke-test 无头自检）。"""
+"""鉴别吧鲶鱼精单文件 EXE 启动入口（支持 --smoke-test 无头自检）。"""
 from __future__ import annotations
 
 import argparse

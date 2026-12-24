@@ -1,6 +1,7 @@
-"""FF14 幻化装备识别器主窗口：BestCraft 风格无边框左侧导航 + 截图鉴定 / 同模平替双页签。"""
+"""鉴别吧鲶鱼精主窗口：BestCraft 风格无边框左侧导航 + 截图鉴定 / 同模平替双页签。"""
 from __future__ import annotations
 
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -27,6 +28,7 @@ from .config import load_config
 from .result_cards import (
     SLOT_TITLES,
     DropImageLabel,
+    SlotResultGroup,
     build_candidate_card,
     build_notice_card,
     open_local_file,
@@ -126,12 +128,21 @@ class MainWindow(QMainWindow):
         icon_lbl.setObjectName("BrandIcon")
         icon_lbl.setFixedSize(26, 26)
         icon_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        for p in (
-            app_root() / "app_icon.png",
-            self._root / "app_icon.png",
-            bundle_dir() / "app_icon.png",
-            Path(__file__).resolve().parent / "assets" / "app_icon.png",
-        ):
+        if getattr(sys, "frozen", False):
+            candidates = (
+                bundle_dir() / "app_icon.png",
+                app_root() / "app_icon.png",
+                self._root / "app_icon.png",
+                Path(__file__).resolve().parent / "assets" / "app_icon.png",
+            )
+        else:
+            candidates = (
+                app_root() / "app_icon.png",
+                self._root / "app_icon.png",
+                bundle_dir() / "app_icon.png",
+                Path(__file__).resolve().parent / "assets" / "app_icon.png",
+            )
+        for p in candidates:
             if p.is_file():
                 pix = QPixmap(str(p))
                 if not pix.isNull():
@@ -153,7 +164,7 @@ class MainWindow(QMainWindow):
         icon_lbl = self._make_brand_icon()
         if icon_lbl.pixmap() and not icon_lbl.pixmap().isNull():
             brand_row.addWidget(icon_lbl)
-        title = QLabel("幻化识别器")
+        title = QLabel("鉴别吧鲶鱼精")
         title.setObjectName("AppTitle")
         brand_row.addWidget(title, 1)
         lay.addLayout(brand_row)
@@ -285,6 +296,11 @@ class MainWindow(QMainWindow):
         head_row.addWidget(self.open_cmp_btn)
         lay.addLayout(head_row)
 
+        self.result_hint_lbl = QLabel("")
+        self.result_hint_lbl.setObjectName("MutedText")
+        self.result_hint_lbl.setVisible(False)
+        lay.addWidget(self.result_hint_lbl)
+
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         self._results_host = QWidget()
@@ -295,6 +311,7 @@ class MainWindow(QMainWindow):
         self._results_layout.addWidget(build_notice_card(
             "等待鉴定",
             "拖入或粘贴 FF14 角色截图，选择部位后点击「开始鉴定」。\n"
+            "整套结果点击 #1 卡片可展开 #2/#3，点击素模缩略图可查看大图。\n"
             "识别完成后可直接点卡片上的「找同模」查同模换皮与相似平替，也可从左侧「同模平替」直接搜索。",
         ))
         self._results_layout.addStretch(1)
@@ -338,6 +355,7 @@ class MainWindow(QMainWindow):
         self._busy = False
         self._set_status("引擎异常" if fatal else "识别失败", "error")
         self._refresh_run_btn()
+        self.result_hint_lbl.setVisible(False)
         self._clear_results()
         self._results_layout.addWidget(build_notice_card("处理失败", msg))
         self._results_layout.addStretch(1)
@@ -397,6 +415,7 @@ class MainWindow(QMainWindow):
         self._set_status("引擎就绪（离线 CPU）", "ready")
         self._clear_results()
         if not data.get("ok"):
+            self.result_hint_lbl.setVisible(False)
             self._results_layout.addWidget(build_notice_card("识别失败", str(data.get("error") or "未知错误")))
             self._results_layout.addStretch(1)
             return
@@ -409,8 +428,12 @@ class MainWindow(QMainWindow):
 
         index_root = self._root / "data" / "gear_index"
         if data.get("slot") == "outfit":
+            self.result_hint_lbl.setText("点击 #1 卡片展开 #2/#3 · 点击素模缩略图放大对照")
+            self.result_hint_lbl.setVisible(True)
             self._render_outfit(data, index_root)
         else:
+            self.result_hint_lbl.setText("点击素模缩略图可放大对照")
+            self.result_hint_lbl.setVisible(True)
             self._render_single(data, index_root)
         self._results_layout.addStretch(1)
 
@@ -437,8 +460,8 @@ class MainWindow(QMainWindow):
                 msg = str(res.get("message") or res.get("hard_to_identify_reason") or "遮挡 / 未识别")
                 self._results_layout.addWidget(build_notice_card(f"{title} · 跳过", msg))
             else:
-                self._results_layout.addWidget(build_candidate_card(
-                    top3[0], index_root, slot, prefix=f"[{title}] ", on_find_similar=self.switch_to_similar_item,
+                self._results_layout.addWidget(SlotResultGroup(
+                    slot, top3, index_root, on_find_similar=self.switch_to_similar_item,
                 ))
 
     def _results_lay_notice(self, lines: str) -> None:
