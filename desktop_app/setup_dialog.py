@@ -27,7 +27,7 @@ class SetupDialog(QDialog):
     def __init__(self, initial_cfg: dict[str, Any], parent: QWidget | None = None, first_run: bool = False) -> None:
         super().__init__(parent)
         self.setWindowTitle("首次使用配置" if first_run else "接口设置")
-        self.setMinimumWidth(560)
+        self.setMinimumWidth(600)
         self.setModal(True)
         self._result_cfg: dict[str, Any] = dict(initial_cfg)
         self._build_ui(initial_cfg, first_run)
@@ -58,7 +58,7 @@ class SetupDialog(QDialog):
 
         self.toggle_key_btn = QPushButton("显示")
         self.toggle_key_btn.setCheckable(True)
-        self.toggle_key_btn.setFixedWidth(74)
+        self.toggle_key_btn.setFixedWidth(82)
         self.toggle_key_btn.toggled.connect(self._on_toggle_key)
         key_row = QHBoxLayout()
         key_row.setContentsMargins(0, 0, 0, 0)

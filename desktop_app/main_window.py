@@ -33,6 +33,7 @@ from .result_cards import (
     DropImageLabel,
     SlotResultGroup,
     build_candidate_card,
+    build_empty_guide_card,
     build_notice_card,
     open_local_file,
 )
@@ -144,7 +145,7 @@ class MainWindow(QMainWindow):
     def _make_brand_icon(self) -> QLabel:
         icon_lbl = QLabel()
         icon_lbl.setObjectName("BrandIcon")
-        icon_lbl.setFixedSize(26, 26)
+        icon_lbl.setFixedSize(30, 30)
         icon_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
         if getattr(sys, "frozen", False):
             candidates = (
@@ -164,16 +165,16 @@ class MainWindow(QMainWindow):
             if p.is_file():
                 pix = QPixmap(str(p))
                 if not pix.isNull():
-                    icon_lbl.setPixmap(pix.scaled(24, 24, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
+                    icon_lbl.setPixmap(pix.scaled(28, 28, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
                     break
         return icon_lbl
 
     def _build_sidebar(self) -> QFrame:
         bar = QFrame()
         bar.setObjectName("SideBar")
-        bar.setFixedWidth(182)
+        bar.setFixedWidth(204)
         lay = QVBoxLayout(bar)
-        lay.setContentsMargins(12, 18, 12, 16)
+        lay.setContentsMargins(14, 18, 14, 16)
         lay.setSpacing(6)
 
         brand_row = QHBoxLayout()
@@ -239,18 +240,18 @@ class MainWindow(QMainWindow):
     def _build_recognize_page(self) -> QWidget:
         page = QWidget()
         body = QHBoxLayout(page)
-        body.setContentsMargins(20, 18, 20, 18)
-        body.setSpacing(18)
-        body.addWidget(self._build_left_panel(), 5)
-        body.addWidget(self._build_right_panel(), 7)
+        body.setContentsMargins(14, 12, 14, 12)
+        body.setSpacing(12)
+        body.addWidget(self._build_left_panel(), 45)
+        body.addWidget(self._build_right_panel(), 55)
         return page
 
     def _build_left_panel(self) -> QFrame:
         panel = QFrame()
         panel.setObjectName("PanelCard")
         lay = QVBoxLayout(panel)
-        lay.setContentsMargins(18, 16, 18, 16)
-        lay.setSpacing(12)
+        lay.setContentsMargins(14, 12, 14, 12)
+        lay.setSpacing(10)
 
         lbl = QLabel("1. 导入幻化截图")
         lbl.setObjectName("SectionTitle")
@@ -302,8 +303,8 @@ class MainWindow(QMainWindow):
         panel = QFrame()
         panel.setObjectName("PanelCard")
         lay = QVBoxLayout(panel)
-        lay.setContentsMargins(18, 16, 18, 16)
-        lay.setSpacing(10)
+        lay.setContentsMargins(14, 12, 14, 12)
+        lay.setSpacing(8)
 
         head_row = QHBoxLayout()
         res_title = QLabel("3. 幻化鉴定结果")
@@ -328,17 +329,14 @@ class MainWindow(QMainWindow):
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         self._results_host = QWidget()
-        self._results_host.setStyleSheet("background: transparent;")
+        self._results_host.setObjectName("ResultsHost")
+        self._results_host.setStyleSheet("#ResultsHost { background: transparent; }")
         self._results_layout = QVBoxLayout(self._results_host)
         self._results_layout.setContentsMargins(2, 2, 6, 2)
         self._results_layout.setSpacing(10)
-        self._results_layout.addWidget(build_notice_card(
-            "等待鉴定",
-            "拖入或粘贴 FF14 角色截图，选择部位后点击「开始鉴定」。\n"
-            "整套结果点击 #1 卡片可展开 #2/#3，点击素模缩略图可查看大图。\n"
-            "识别完成后可直接点卡片上的「找同模」查同模换皮与相似平替，也可从左侧「同模平替」直接搜索。",
-        ))
-        self._results_layout.addStretch(1)
+        self._results_layout.addStretch(2)
+        self._results_layout.addWidget(build_empty_guide_card())
+        self._results_layout.addStretch(3)
         scroll.setWidget(self._results_host)
         lay.addWidget(scroll, 1)
         return panel
@@ -431,6 +429,8 @@ class MainWindow(QMainWindow):
             item = self._results_layout.takeAt(0)
             w = item.widget()
             if w is not None:
+                w.hide()
+                w.setParent(None)
                 w.deleteLater()
 
     def _on_result_ready(self, _req_id: str, data: dict[str, Any]) -> None:

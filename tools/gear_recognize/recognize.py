@@ -63,7 +63,7 @@ SLOT_ENUM_SETS: dict[str, dict[str, set[str]]] = {
     "head": {"headgear_form": HEADGEAR_FORMS, "mount_position": MOUNT_POSITIONS, "coverage_scope": COVERAGE_SCOPES, "visibility_state": HEAD_VIS_STATES},
     "hands": {"handwear_form": HANDWEAR_FORMS, "coverage_length": COVERAGE_LENGTHS, "finger_coverage": FINGER_COVERAGES, "visibility_state": HANDS_VIS_STATES},
 }
-from tools.gear_recognize.retrieval import BodyRetriever, make_comparison_image, make_rerank_grid  # noqa: E402
+from tools.gear_recognize.retrieval import BodyRetriever, make_comparison_image, make_rerank_grid, should_expand_body_top18  # noqa: E402
 from tools.gear_recognize.vlm_client import (  # noqa: E402
     VlmConfig,
     describe_feet_v25,
@@ -180,8 +180,8 @@ def _dye_hints(cands: list[dict[str, Any]]) -> list[str]:
 
 
 def recognize_body(image_path: Path, index_dir: Path, models_dir: Path, out_dir: Path,
-                   vcfg: VlmConfig, return_qdoc: bool = False) -> dict[str, Any]:
-    """端到端识别 BODY 上衣并返回结构化结果与对比图路径。"""
+                   vcfg: VlmConfig, return_qdoc: bool = False, rerank_mode: str = "auto") -> dict[str, Any]:
+    """端到端识别 BODY 上衣并返回结构化结果与对比图路径（支持按置信度条件扩展 Top-18）。"""
     t0 = time.time()
     ts = int(t0 * 1000)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -194,14 +194,30 @@ def recognize_body(image_path: Path, index_dir: Path, models_dir: Path, out_dir:
             slot_enums=SLOT_ENUM_SETS["body"],
         )
         qdoc = clean_structure(raw_desc)
-        cands = BodyRetriever(index_dir).retrieve_top9(
+        cands, rrf_meta = BodyRetriever(index_dir).retrieve_topn(
             qdoc, views["body_path"], views["torso_path"],
             models_dir / "facebook--dinov3-vitb16-pretrain-lvd1689m",
+            topn=18, return_meta=True,
         )
         crops_dir = index_dir / "front_crops"
-        grid_path = make_rerank_grid([c["variant_id"] for c in cands], crops_dir, work / "grid_3x3.jpg")
-        picks = _rerank_with_retry(lambda: rerank_3x3(views["body_path"], grid_path, vcfg, topn=9, dye_hints=_dye_hints(cands)))
-        top3 = _format_top3(picks, cands, index_dir=index_dir)
+        expand = (rerank_mode == "two_stage_18") or (
+            rerank_mode == "auto" and should_expand_body_top18(cands, rrf_meta)
+        )
+        if expand and len(cands) > 9:
+            top3 = _two_stage_rerank(
+                views["body_path"], crops_dir, work, cands, "two_stage_18", vcfg,
+                make_rerank_grid, rerank_3x3, index_dir=index_dir,
+            )
+            rerank_expanded = True
+        else:
+            top9 = cands[:9]
+            grid_path = make_rerank_grid([c["variant_id"] for c in top9], crops_dir, work / "grid_3x3.jpg")
+            picks = _rerank_with_retry(
+                lambda: rerank_3x3(views["body_path"], grid_path, vcfg, topn=len(top9), dye_hints=_dye_hints(top9)),
+                topn=len(top9),
+            )
+            top3 = _format_top3(picks, top9, index_dir=index_dir)
+            rerank_expanded = False
         body_saved = out_dir / f"gear_body_{ts}.png"
         body_saved.write_bytes(views["body_path"].read_bytes())
         cmp_saved = make_comparison_image(body_saved, top3, crops_dir, out_dir / f"gear_compare_{ts}.png")
@@ -209,7 +225,8 @@ def recognize_body(image_path: Path, index_dir: Path, models_dir: Path, out_dir:
             "ok": True, "slot": "body", "image": str(image_path), "vlm_backend": vcfg.backend,
             "pose_fallback": views["pose_fallback"], "perceived_gender": qdoc.get("perceived_gender", "unknown"),
             "query_summary": qdoc.get("summary", ""), "comparison_image": str(cmp_saved),
-            "body_crop": str(body_saved), "top3": top3, "elapsed_sec": round(time.time() - t0, 2),
+            "body_crop": str(body_saved), "top3": top3, "rerank_expanded": rerank_expanded,
+            "elapsed_sec": round(time.time() - t0, 2),
         }
         if return_qdoc:
             res["_qdoc"] = qdoc

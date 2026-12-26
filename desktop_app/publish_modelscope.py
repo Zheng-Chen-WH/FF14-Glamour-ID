@@ -14,7 +14,12 @@ PORTABLE_DIR = ROOT / "dist" / "FF14GlamourID"
 RELEASE_DIR = ROOT / "ms_release"
 VISION_MODELS = ("facebook--dinov3-vitb16-pretrain-lvd1689m", "usyd-community--vitpose-base-simple")
 DEFAULT_REPO = "Dendrobiumnobile/ff14-glamour-id-releases"
-DEFAULT_NOTES = "鉴别吧鲶鱼精 v1.0.1（索引 7.4-v5）：新增浅色/深色模式一键切换；优化上衣（BODY）多路检索权重并增加文本 Top-2 保底名额（缓解大面积染色/抬手姿态误排）；补齐侧栏「数据与卸载」入口、单实例防多开、报错日志脱敏落盘、缓存自动保留最近 50 份；修复 Windows 任务栏图标显示异常"
+DEFAULT_NOTES = (
+    "鉴别吧鲶鱼精 v1.0.2（索引 7.4-v5）："
+    "1) 界面体验升级：浅色模式换为护眼浅米黄色调，同步放大深/浅双主题字号与控件比例、收紧多余留白，右侧空态升级为居中三步引导；"
+    "2) 五部位识别精度提升（零重建索引）：手部单手自适应放大修复留白、鞋靴非对称靴筒惩罚与灰度权重优化、"
+    "头部增强 7.0 脸部配饰/护目镜/非种族角饰提示词、下装移除裤长过杀惩罚、上衣增加拉拉肥领肩保护+反同色偏见重排+条件触发两段 Top-18 精排"
+)
 
 
 def _sha256(path: Path) -> str:
@@ -78,7 +83,7 @@ def _build_heavy_packs(portable_dir: Path, release_dir: Path, base_url: str, ski
 
 
 def build_release(
-    app_version: str = "1.0.1",
+    app_version: str = "1.0.2",
     index_version: str = "7.4-v5",
     repo: str = DEFAULT_REPO,
     notes: str = DEFAULT_NOTES,
@@ -141,7 +146,7 @@ def build_release(
 def main() -> int:
     ap = argparse.ArgumentParser(description="生成魔搭社区（ModelScope）单文件免解压版发布包")
     ap.add_argument("--repo", default=DEFAULT_REPO, help="魔搭公开数据集路径（namespace/dataset）")
-    ap.add_argument("--app-version", default="1.0.1", help="应用版本号")
+    ap.add_argument("--app-version", default="1.0.2", help="应用版本号")
     ap.add_argument("--index-version", default="7.4-v5", help="装备索引版本号")
     ap.add_argument("--notes", default=DEFAULT_NOTES, help="更新说明")
     ap.add_argument("--skip-heavy", action="store_true", help="复用已有的 runtime/model 分包 zip")

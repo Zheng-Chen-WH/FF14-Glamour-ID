@@ -4,7 +4,7 @@ QWidget {
     background-color: #161412;
     color: #efe7d6;
     font-family: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", sans-serif;
-    font-size: 13px;
+    font-size: 15px;
 }
 
 QLabel {
@@ -36,20 +36,20 @@ QMessageBox {
 }
 
 #AppTitle {
-    font-size: 16px;
+    font-size: 18px;
     font-weight: 700;
     color: #f0d797;
     letter-spacing: 0.4px;
 }
 
 #PageTitle {
-    font-size: 20px;
+    font-size: 22px;
     font-weight: 700;
     color: #f5e7c4;
 }
 
 #SectionTitle {
-    font-size: 14px;
+    font-size: 16px;
     font-weight: 700;
     color: #e8d5a8;
     padding-top: 2px;
@@ -60,14 +60,25 @@ QMessageBox {
     border: none;
 }
 
-#NavBtn, #SideUtilBtn {
+#NavBtn {
     background: transparent;
     border: none;
-    border-radius: 16px;
+    border-radius: 14px;
     color: #c9bca4;
     text-align: left;
-    padding: 10px 14px;
-    font-size: 13px;
+    padding: 11px 16px;
+    font-size: 15px;
+    font-weight: 500;
+}
+
+#SideUtilBtn {
+    background: transparent;
+    border: none;
+    border-radius: 14px;
+    color: #c9bca4;
+    text-align: left;
+    padding: 9px 14px;
+    font-size: 14px;
     font-weight: 500;
 }
 
@@ -85,11 +96,11 @@ QMessageBox {
 #UpdateReadyBtn {
     background-color: rgba(116, 220, 255, 0.16);
     border: none;
-    border-radius: 16px;
+    border-radius: 14px;
     color: #8ce4ff;
     text-align: left;
-    padding: 10px 14px;
-    font-size: 13px;
+    padding: 11px 16px;
+    font-size: 15px;
     font-weight: 700;
 }
 
@@ -104,7 +115,7 @@ QMessageBox {
 
 #VersionBadge {
     color: #9e917b;
-    font-size: 11px;
+    font-size: 12px;
     padding: 2px 8px;
 }
 
@@ -113,8 +124,8 @@ QMessageBox {
     color: #cbbba0;
     border: none;
     border-radius: 10px;
-    padding: 4px 9px;
-    font-size: 11px;
+    padding: 6px 10px;
+    font-size: 12px;
 }
 
 #StatusPill[state="ready"] {
@@ -144,7 +155,7 @@ QMessageBox {
     border: 1px dashed #5c4b34;
     border-radius: 10px;
     color: #b7a98f;
-    font-size: 14px;
+    font-size: 16px;
     min-height: 270px;
 }
 
@@ -159,7 +170,8 @@ QMessageBox {
     border: none;
     border-radius: 8px;
     color: #d8ccb4;
-    padding: 8px 10px;
+    padding: 10px 12px;
+    font-size: 15px;
     font-weight: 500;
 }
 
@@ -179,7 +191,8 @@ QPushButton {
     border: 1px solid #4c3f2e;
     border-radius: 8px;
     color: #efe4cc;
-    padding: 7px 14px;
+    font-size: 14px;
+    padding: 8px 15px;
 }
 
 QPushButton:hover {
@@ -198,8 +211,8 @@ QPushButton:disabled {
     border: none;
     border-radius: 8px;
     color: #e6dac2;
-    padding: 7px 12px;
-    font-size: 12px;
+    padding: 8px 14px;
+    font-size: 14px;
 }
 
 #SubtleActionBtn:hover {
@@ -218,7 +231,7 @@ QPushButton:disabled {
     border-radius: 8px;
     color: #f6a4ad;
     padding: 8px 14px;
-    font-size: 12px;
+    font-size: 14px;
     font-weight: 600;
 }
 
@@ -233,8 +246,8 @@ QPushButton:disabled {
     border: none;
     color: #1c150a;
     font-weight: 700;
-    font-size: 14px;
-    padding: 10px 18px;
+    font-size: 16px;
+    padding: 12px 20px;
     border-radius: 9px;
 }
 
@@ -253,7 +266,8 @@ QLineEdit, QComboBox {
     border: 1px solid #443828;
     border-radius: 8px;
     color: #f5eedf;
-    padding: 8px 11px;
+    font-size: 15px;
+    padding: 9px 12px;
     selection-background-color: #c9a14e;
     selection-color: #171208;
 }
@@ -264,24 +278,26 @@ QLineEdit:focus, QComboBox:focus {
 
 QComboBox::drop-down {
     border: none;
-    width: 24px;
+    width: 26px;
 }
 
 QComboBox QAbstractItemView {
     background-color: #1d1a16;
     border: 1px solid #4e412e;
     color: #efe7d6;
+    font-size: 15px;
     selection-background-color: #3a3020;
 }
 
 QCheckBox {
     color: #d8ccb4;
-    spacing: 6px;
+    font-size: 14px;
+    spacing: 7px;
 }
 
 QCheckBox::indicator {
-    width: 15px;
-    height: 15px;
+    width: 17px;
+    height: 17px;
     border-radius: 4px;
     border: 1px solid #6b583a;
     background-color: #141210;
@@ -300,14 +316,42 @@ QCheckBox::indicator:checked {
 }
 
 #SuggestList::item {
-    padding: 7px 10px;
+    padding: 8px 11px;
     border-radius: 6px;
     color: #e6dac2;
+    font-size: 14px;
 }
 
 #SuggestList::item:hover, #SuggestList::item:selected {
     background-color: rgba(116, 220, 255, 0.14);
     color: #fff3d6;
+}
+
+/* 空态居中引导卡片 */
+#EmptyGuideCard {
+    background-color: #211d18;
+    border: 1px solid #352d22;
+    border-radius: 12px;
+}
+
+#EmptyTitle {
+    font-size: 20px;
+    font-weight: 700;
+    color: #f5e6c4;
+}
+
+#EmptyStepBadge {
+    background-color: #46371e;
+    color: #fae4a8;
+    border: none;
+    border-radius: 12px;
+    font-size: 14px;
+    font-weight: 700;
+}
+
+#EmptyStepText {
+    font-size: 15px;
+    color: #d8ccb4;
 }
 
 #ResultCard {
@@ -334,7 +378,7 @@ QCheckBox::indicator:checked {
 
 #ExpandHint {
     color: #c8b282;
-    font-size: 11px;
+    font-size: 13px;
     padding: 1px 6px;
 }
 
@@ -368,30 +412,30 @@ QCheckBox::indicator:checked {
 }
 
 #CardTitle {
-    font-size: 15px;
+    font-size: 17px;
     font-weight: 700;
     color: #f5e6c4;
 }
 
 #RowTitle {
-    font-size: 13px;
+    font-size: 15px;
     font-weight: 600;
     color: #efe4cc;
 }
 
 #MutedText {
     color: #a49780;
-    font-size: 12px;
+    font-size: 14px;
 }
 
 #GoldHint {
     color: #e9c97b;
-    font-size: 12px;
+    font-size: 14px;
 }
 
 #ProbeStatus {
     color: #a49780;
-    font-size: 12px;
+    font-size: 14px;
 }
 
 #ProbeStatus[state="ok"] {
@@ -406,8 +450,8 @@ QCheckBox::indicator:checked {
 #StatusTag {
     border: none;
     border-radius: 5px;
-    padding: 2px 7px;
-    font-size: 11px;
+    padding: 3px 8px;
+    font-size: 12px;
     font-weight: 600;
 }
 
@@ -435,10 +479,10 @@ QProgressBar {
     background-color: #12100e;
     border: 1px solid #4c3e2b;
     border-radius: 6px;
-    height: 16px;
+    height: 18px;
     text-align: center;
     color: #f5eedf;
-    font-size: 11px;
+    font-size: 12px;
 }
 
 QProgressBar::chunk {

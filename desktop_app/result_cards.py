@@ -424,7 +424,7 @@ def build_candidate_card(
     title_str = f"{prefix}#{rank}  {name}" if rank > 0 else f"{prefix}{name}"
     vid = str(item.get("variant_id") or "")
     thumb_path = index_root / slot / "front_crops" / f"{vid}.jpg"
-    thumb = _make_thumb(thumb_path, 84, preview_title=title_str, on_preview=on_preview)
+    thumb = _make_thumb(thumb_path, 96, preview_title=title_str, on_preview=on_preview)
     card.thumb_label = thumb
     row.addWidget(thumb)
 
@@ -477,12 +477,12 @@ def build_candidate_card(
         lbl_txt = similar_label or (f"找同模 ({cnt})" if cnt > 0 else "找同模")
         sim_btn = QPushButton(lbl_txt)
         sim_btn.setObjectName("SubtleActionBtn")
-        sim_btn.setMinimumWidth(88)
+        sim_btn.setMinimumWidth(100)
         sim_btn.clicked.connect(lambda _checked=False, s=slot, it=dict(item): on_find_similar(s, it))
         actions.addWidget(sim_btn)
     copy_btn = QPushButton("复制名称")
     copy_btn.setObjectName("SubtleActionBtn")
-    copy_btn.setMinimumWidth(88)
+    copy_btn.setMinimumWidth(100)
     copy_btn.clicked.connect(lambda _checked=False, n=name: QApplication.clipboard().setText(n))
     actions.addWidget(copy_btn)
     row.addLayout(actions)
@@ -527,7 +527,7 @@ class SlotResultGroup(QWidget):
 
         self.alts_container = QWidget()
         self.alts_container.setObjectName("AltCandidatesWrap")
-        self.alts_container.setStyleSheet("background: transparent;")
+        self.alts_container.setStyleSheet("#AltCandidatesWrap { background: transparent; }")
         alts_lay = QVBoxLayout(self.alts_container)
         alts_lay.setContentsMargins(22, 2, 0, 2)
         alts_lay.setSpacing(6)
@@ -587,7 +587,8 @@ def build_same_model_row(item: dict[str, Any]) -> QFrame:
     lay.addWidget(name_lbl, 2)
 
     tags_wrap = QWidget()
-    tags_wrap.setStyleSheet("background: transparent;")
+    tags_wrap.setObjectName("TagsWrap")
+    tags_wrap.setStyleSheet("#TagsWrap { background: transparent; }")
     tags_lay = build_status_tag_row(item)
     tags_lay.setContentsMargins(0, 0, 0, 0)
     tags_wrap.setLayout(tags_lay)
@@ -595,10 +596,68 @@ def build_same_model_row(item: dict[str, Any]) -> QFrame:
 
     copy_btn = QPushButton("复制")
     copy_btn.setObjectName("SubtleActionBtn")
-    copy_btn.setFixedWidth(58)
+    copy_btn.setFixedWidth(68)
     copy_btn.clicked.connect(lambda _checked=False, n=name: QApplication.clipboard().setText(n))
     lay.addWidget(copy_btn)
     return row_card
+
+
+def build_empty_guide_card() -> QWidget:
+    """构建右侧结果区空态居中三步引导卡片。"""
+    card = QFrame()
+    card.setObjectName("EmptyGuideCard")
+    card.setMinimumWidth(340)
+    card.setMaximumWidth(520)
+    lay = QVBoxLayout(card)
+    lay.setContentsMargins(32, 28, 32, 28)
+    lay.setSpacing(16)
+
+    title = QLabel("等待鉴定")
+    title.setObjectName("EmptyTitle")
+    title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    lay.addWidget(title)
+
+    sub = QLabel("拖入一张角色截图，快速识别全身幻化并查找同模平替")
+    sub.setObjectName("MutedText")
+    sub.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    sub.setWordWrap(True)
+    lay.addWidget(sub)
+    lay.addSpacing(4)
+
+    steps = (
+        ("1", "拖入图片或按 Ctrl+V 粘贴 FF14 角色截图"),
+        ("2", "选择「整套识别」或单个部位，点击「开始鉴定」"),
+        ("3", "点 #1 展开备选，点缩略图看大图，点「找同模」查平替"),
+    )
+    for num, text in steps:
+        row = QHBoxLayout()
+        row.setSpacing(12)
+        badge = QLabel(num)
+        badge.setObjectName("EmptyStepBadge")
+        badge.setFixedSize(26, 26)
+        badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        step_lbl = QLabel(text)
+        step_lbl.setObjectName("EmptyStepText")
+        step_lbl.setWordWrap(True)
+        row.addWidget(badge, 0, Qt.AlignmentFlag.AlignTop)
+        row.addWidget(step_lbl, 1)
+        lay.addLayout(row)
+
+    lay.addSpacing(4)
+    tip = QLabel("也可直接从左侧「同模平替」输入装备名或外观特征离线搜索")
+    tip.setObjectName("GoldHint")
+    tip.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    tip.setWordWrap(True)
+    lay.addWidget(tip)
+
+    wrap = QWidget()
+    wrap.setObjectName("EmptyGuideWrap")
+    wrap.setStyleSheet("#EmptyGuideWrap { background: transparent; }")
+    wl = QHBoxLayout(wrap)
+    wl.setContentsMargins(16, 0, 16, 0)
+    wl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    wl.addWidget(card, 1)
+    return wrap
 
 
 def build_notice_card(title_text: str, detail_text: str) -> QFrame:

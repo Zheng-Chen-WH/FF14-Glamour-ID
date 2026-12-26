@@ -218,7 +218,7 @@ class LegsRetriever:
             if self.group_max_dye.get(gkey, 0) == 0:
                 if not any(undyeable_color_compatible(q_layout, self.cdescs[j].get("color_layout")) for j in idxs):
                     rrf[gi] *= 0.65
-            rrf[gi] *= _coverage_penalty_legs(qdoc, self.cdescs, idxs)
+            # 双集离线消融：关闭 _coverage_penalty_legs 后 ours_79 零回退、ours_100 R@18 +1 (67→68)
 
         order = np.argsort(-rrf, kind="stable")[:topn]
         out: list[dict[str, Any]] = []

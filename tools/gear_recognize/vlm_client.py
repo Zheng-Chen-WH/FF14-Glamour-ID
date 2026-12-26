@@ -198,9 +198,10 @@ def _conflict_suffix(conflict_hint: str) -> str:
 
 
 def rerank_3x3(query_crop: Path, grid_path: Path, cfg: VlmConfig, topn: int = 9,
-               dye_hints: list[str] | None = None, conflict_hint: str = "") -> dict[str, Any]:
-    """对 3×3 候选渲染网格执行单轮视觉精排并输出 Top-3（可附各格染色与跨部位遮挡提示）。"""
-    sys_prompt = RERANK_SYSTEM_3X3.replace("{cols}", "3").replace("{rows}", "3").replace("{n}", str(topn))
+               dye_hints: list[str] | None = None, conflict_hint: str = "",
+               cols: int = 3, rows: int = 3) -> dict[str, Any]:
+    """对候选渲染网格（3×3 或 3×2）执行视觉精排并输出 Top-3（可附各格染色与跨部位遮挡提示）。"""
+    sys_prompt = RERANK_SYSTEM_3X3.replace("{cols}", str(cols)).replace("{rows}", str(rows)).replace("{n}", str(topn))
     hint_line = ("\n各候选染色属性：" + "，".join(dye_hints)) if dye_hints else ""
     txt = "请比较图1的 BODY 与图2的候选网格，按推荐顺序输出前三名的 JSON。" + hint_line + _conflict_suffix(conflict_hint)
     return _run_vlm_json(cfg, sys_prompt, _images_before_text([query_crop, grid_path], txt), 500, _rerank_schema(topn), "rerank_top3")

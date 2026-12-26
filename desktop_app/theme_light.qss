@@ -1,10 +1,10 @@
-/* 鉴别吧鲶鱼精 浅色主题 - BestCraft 风格暖白清爽无边框侧栏 + 琥珀金与以太蓝 */
+/* 鉴别吧鲶鱼精 浅色主题 - 护眼浅米黄（暖羊皮纸/淡奶油）+ 琥珀金与以太蓝 */
 
 QWidget {
-    background-color: #f5f4f0;
-    color: #1f1d19;
+    background-color: #f3ecd8;
+    color: #262018;
     font-family: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", sans-serif;
-    font-size: 13px;
+    font-size: 15px;
 }
 
 QLabel {
@@ -16,42 +16,42 @@ QLabel {
 }
 
 QDialog {
-    background-color: #fbfaf7;
-    border: 1px solid #ddd6c7;
+    background-color: #f7f1e1;
+    border: 1px solid #d8cba8;
 }
 
 QMessageBox {
-    background-color: #fbfaf7;
+    background-color: #f7f1e1;
 }
 
 /* 左侧无边框导航侧栏 */
 #SideBar {
     background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-        stop:0 #faf9f5, stop:1 #f2f0ea);
-    border-right: 1px solid #e5e0d5;
+        stop:0 #efe6ce, stop:1 #e7dcc0);
+    border-right: 1px solid #d9cca8;
 }
 
 #MainCanvas {
-    background-color: #f5f4f0;
+    background-color: #f3ecd8;
 }
 
 #AppTitle {
-    font-size: 16px;
+    font-size: 18px;
     font-weight: 700;
-    color: #8c6419;
+    color: #855b14;
     letter-spacing: 0.4px;
 }
 
 #PageTitle {
-    font-size: 20px;
+    font-size: 22px;
     font-weight: 700;
-    color: #24201a;
+    color: #262018;
 }
 
 #SectionTitle {
-    font-size: 14px;
+    font-size: 16px;
     font-weight: 700;
-    color: #6f521a;
+    color: #6b4b12;
     padding-top: 2px;
 }
 
@@ -60,391 +60,435 @@ QMessageBox {
     border: none;
 }
 
-#NavBtn, #SideUtilBtn {
+#NavBtn {
     background: transparent;
     border: none;
-    border-radius: 16px;
-    color: #534c40;
+    border-radius: 14px;
+    color: #4a4134;
     text-align: left;
-    padding: 10px 14px;
-    font-size: 13px;
+    padding: 11px 16px;
+    font-size: 15px;
+    font-weight: 500;
+}
+
+#SideUtilBtn {
+    background: transparent;
+    border: none;
+    border-radius: 14px;
+    color: #4a4134;
+    text-align: left;
+    padding: 9px 14px;
+    font-size: 14px;
     font-weight: 500;
 }
 
 #NavBtn:hover, #SideUtilBtn:hover {
-    background-color: rgba(182, 138, 52, 0.11);
-    color: #1f1d19;
+    background-color: rgba(176, 130, 42, 0.13);
+    color: #262018;
 }
 
 #NavBtn:checked {
-    background-color: rgba(43, 140, 196, 0.14);
-    color: #176c9d;
+    background-color: rgba(38, 134, 192, 0.16);
+    color: #135e8a;
     font-weight: 700;
 }
 
 #UpdateReadyBtn {
-    background-color: rgba(43, 140, 196, 0.16);
+    background-color: rgba(38, 134, 192, 0.18);
     border: none;
-    border-radius: 16px;
-    color: #15628f;
+    border-radius: 14px;
+    color: #135e8a;
     text-align: left;
-    padding: 10px 14px;
-    font-size: 13px;
+    padding: 11px 16px;
+    font-size: 15px;
     font-weight: 700;
 }
 
 #UpdateReadyBtn:hover {
-    background-color: rgba(43, 140, 196, 0.25);
+    background-color: rgba(38, 134, 192, 0.27);
 }
 
 #SideSep {
-    background-color: #e4dfd3;
+    background-color: #d9cca8;
     border: none;
 }
 
 #VersionBadge {
-    color: #7b7365;
-    font-size: 11px;
+    color: #6b604f;
+    font-size: 12px;
     padding: 2px 8px;
 }
 
 #StatusPill {
-    background-color: rgba(0, 0, 0, 0.05);
-    color: #5c5447;
+    background-color: rgba(70, 52, 20, 0.07);
+    color: #4a4134;
     border: none;
     border-radius: 10px;
-    padding: 4px 9px;
-    font-size: 11px;
+    padding: 6px 10px;
+    font-size: 12px;
 }
 
 #StatusPill[state="ready"] {
-    background-color: rgba(43, 140, 196, 0.14);
-    color: #176c9d;
+    background-color: rgba(38, 134, 192, 0.16);
+    color: #135e8a;
 }
 
 #StatusPill[state="busy"] {
-    background-color: rgba(198, 146, 40, 0.16);
-    color: #8b5e0c;
+    background-color: rgba(196, 142, 34, 0.18);
+    color: #7d5208;
 }
 
 #StatusPill[state="error"] {
-    background-color: rgba(206, 62, 78, 0.14);
-    color: #a82838;
+    background-color: rgba(206, 62, 78, 0.16);
+    color: #9c2231;
 }
 
 /* 面板与卡片 */
 #PanelCard {
-    background-color: #ffffff;
-    border: 1px solid #e6e2d8;
+    background-color: #faf5e6;
+    border: 1px solid #dfd4b6;
     border-radius: 12px;
 }
 
 #DropZone {
-    background-color: #faf9f6;
-    border: 1px dashed #c8beaa;
+    background-color: #f4eedc;
+    border: 1px dashed #c4b38d;
     border-radius: 10px;
-    color: #716859;
-    font-size: 14px;
+    color: #5c5242;
+    font-size: 16px;
     min-height: 270px;
 }
 
 #DropZone[dragOver="true"] {
-    border-color: #2b8cc4;
-    background-color: #edf7fc;
-    color: #176c9d;
+    border-color: #2686c0;
+    background-color: #eaf5fb;
+    color: #135e8a;
 }
 
 #SlotBtn {
-    background-color: #f1efe9;
+    background-color: #ede4cd;
     border: none;
     border-radius: 8px;
-    color: #464036;
-    padding: 8px 10px;
+    color: #3f372b;
+    padding: 10px 12px;
+    font-size: 15px;
     font-weight: 500;
 }
 
 #SlotBtn:hover {
-    background-color: #e8e3d8;
-    color: #1f1d19;
+    background-color: #e4d8bb;
+    color: #262018;
 }
 
 #SlotBtn:checked {
-    background-color: #f3e4be;
-    color: #714d0c;
+    background-color: #ecd8a5;
+    color: #644108;
     font-weight: 700;
 }
 
 QPushButton {
-    background-color: #f1efe9;
-    border: 1px solid #d9d1c0;
+    background-color: #ede4cd;
+    border: 1px solid #cfc2a2;
     border-radius: 8px;
-    color: #26221c;
-    padding: 7px 14px;
+    color: #262018;
+    font-size: 14px;
+    padding: 8px 15px;
 }
 
 QPushButton:hover {
-    background-color: #e7e2d6;
-    border-color: #b79555;
+    background-color: #e4d8bb;
+    border-color: #b4904b;
 }
 
 QPushButton:disabled {
-    background-color: #f4f2ee;
-    border-color: #e5e1d8;
-    color: #a69f92;
+    background-color: #f0eadb;
+    border-color: #dfd4b6;
+    color: #9e937d;
 }
 
 #SubtleActionBtn {
-    background-color: rgba(0, 0, 0, 0.045);
+    background-color: rgba(70, 52, 20, 0.065);
     border: none;
     border-radius: 8px;
-    color: #3a342b;
-    padding: 7px 12px;
-    font-size: 12px;
+    color: #352d22;
+    padding: 8px 14px;
+    font-size: 14px;
 }
 
 #SubtleActionBtn:hover {
-    background-color: rgba(182, 138, 52, 0.16);
-    color: #1f1d19;
+    background-color: rgba(176, 130, 42, 0.17);
+    color: #262018;
 }
 
 #SubtleActionBtn:disabled {
-    background-color: rgba(0, 0, 0, 0.025);
-    color: #a9a296;
+    background-color: rgba(70, 52, 20, 0.03);
+    color: #9e937d;
 }
 
 #DangerBtn {
-    background-color: rgba(206, 62, 78, 0.12);
+    background-color: rgba(206, 62, 78, 0.13);
     border: none;
     border-radius: 8px;
-    color: #a82838;
+    color: #9c2231;
     padding: 8px 14px;
-    font-size: 12px;
+    font-size: 14px;
     font-weight: 600;
 }
 
 #DangerBtn:hover {
-    background-color: rgba(206, 62, 78, 0.22);
-    color: #841825;
+    background-color: rgba(206, 62, 78, 0.23);
+    color: #7a1420;
 }
 
 #PrimaryBtn {
     background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-        stop:0 #f0cf80, stop:1 #c99a3e);
+        stop:0 #ecc86e, stop:1 #c29132);
     border: none;
-    color: #261b08;
+    color: #241806;
     font-weight: 700;
-    font-size: 14px;
-    padding: 10px 18px;
+    font-size: 16px;
+    padding: 12px 20px;
     border-radius: 9px;
 }
 
 #PrimaryBtn:hover {
     background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-        stop:0 #f6dc99, stop:1 #d4a64a);
+        stop:0 #f3d586, stop:1 #ce9d3d);
 }
 
 #PrimaryBtn:disabled {
-    background: #e6e2d8;
-    color: #9b9384;
+    background: #e2d9c2;
+    color: #8f846f;
 }
 
 QLineEdit, QComboBox {
-    background-color: #ffffff;
-    border: 1px solid #d7d0c1;
+    background-color: #fdfaf0;
+    border: 1px solid #cfc2a2;
     border-radius: 8px;
-    color: #1f1d19;
-    padding: 8px 11px;
+    color: #262018;
+    font-size: 15px;
+    padding: 9px 12px;
     selection-background-color: #e6c675;
-    selection-color: #1f1708;
+    selection-color: #241806;
 }
 
 QLineEdit:focus, QComboBox:focus {
-    border-color: #2b8cc4;
+    border-color: #2686c0;
 }
 
 QComboBox::drop-down {
     border: none;
-    width: 24px;
+    width: 26px;
 }
 
 QComboBox QAbstractItemView {
-    background-color: #ffffff;
-    border: 1px solid #d7d0c1;
-    color: #1f1d19;
-    selection-background-color: #efe5cc;
+    background-color: #fdfaf0;
+    border: 1px solid #cfc2a2;
+    color: #262018;
+    font-size: 15px;
+    selection-background-color: #eadbb5;
 }
 
 QCheckBox {
-    color: #3f3930;
-    spacing: 6px;
+    color: #3f372b;
+    font-size: 14px;
+    spacing: 7px;
 }
 
 QCheckBox::indicator {
-    width: 15px;
-    height: 15px;
+    width: 17px;
+    height: 17px;
     border-radius: 4px;
-    border: 1px solid #bfb5a2;
-    background-color: #ffffff;
+    border: 1px solid #b5a684;
+    background-color: #fdfaf0;
 }
 
 QCheckBox::indicator:checked {
-    background-color: #2b8cc4;
-    border-color: #2b8cc4;
+    background-color: #2686c0;
+    border-color: #2686c0;
 }
 
 #SuggestList {
-    background-color: #ffffff;
-    border: 1px solid #d7d0c1;
+    background-color: #fdfaf0;
+    border: 1px solid #cfc2a2;
     border-radius: 8px;
     padding: 4px;
 }
 
 #SuggestList::item {
-    padding: 7px 10px;
+    padding: 8px 11px;
     border-radius: 6px;
-    color: #2b2720;
+    color: #262018;
+    font-size: 14px;
 }
 
 #SuggestList::item:hover, #SuggestList::item:selected {
-    background-color: rgba(43, 140, 196, 0.12);
-    color: #176c9d;
+    background-color: rgba(38, 134, 192, 0.14);
+    color: #135e8a;
+}
+
+/* 空态居中引导卡片 */
+#EmptyGuideCard {
+    background-color: #f4eedd;
+    border: 1px solid #e1d6b8;
+    border-radius: 12px;
+}
+
+#EmptyTitle {
+    font-size: 20px;
+    font-weight: 700;
+    color: #262018;
+}
+
+#EmptyStepBadge {
+    background-color: #ecd8a5;
+    color: #644108;
+    border: none;
+    border-radius: 12px;
+    font-size: 14px;
+    font-weight: 700;
+}
+
+#EmptyStepText {
+    font-size: 15px;
+    color: #4a4134;
 }
 
 #ResultCard {
-    background-color: #faf9f6;
+    background-color: #f4eedd;
     border: none;
     border-radius: 10px;
 }
 
 #ResultCard[rank="1"] {
-    background-color: #fffbf0;
-    border: 1px solid rgba(196, 152, 62, 0.55);
+    background-color: #fdf4da;
+    border: 1px solid rgba(188, 140, 44, 0.58);
 }
 
 #ResultCard[expandable="true"]:hover {
-    background-color: #fdf6e3;
-    border: 1px solid rgba(186, 138, 42, 0.80);
+    background-color: #faf0cf;
+    border: 1px solid rgba(180, 132, 36, 0.82);
 }
 
 #ResultCard[alt="true"] {
-    background-color: #f6f4ef;
-    border: 1px solid #e4dfd3;
+    background-color: #efe8d5;
+    border: 1px solid #ddd1b4;
     border-radius: 9px;
 }
 
 #ExpandHint {
-    color: #8c6419;
-    font-size: 11px;
+    color: #855b14;
+    font-size: 13px;
     padding: 1px 6px;
 }
 
 #ExpandHint[expanded="true"] {
-    color: #6f4b0c;
+    color: #644108;
 }
 
 #SameModelBox {
-    background-color: #f7f5f0;
+    background-color: #efe8d4;
     border-radius: 10px;
 }
 
 #SameModelRow {
-    background-color: #ffffff;
+    background-color: #faf5e6;
     border-radius: 7px;
 }
 
 #ThumbLabel {
-    background-color: #f0ede6;
+    background-color: #ebe3cd;
     border: none;
     border-radius: 8px;
 }
 
 #ThumbLabel[zoomable="true"]:hover {
-    border: 1px solid rgba(43, 140, 196, 0.70);
+    border: 1px solid rgba(38, 134, 192, 0.72);
 }
 
 #PreviewImageCanvas {
-    background-color: #f0ede6;
+    background-color: #ebe3cd;
     border-radius: 8px;
 }
 
 #CardTitle {
-    font-size: 15px;
+    font-size: 17px;
     font-weight: 700;
-    color: #24201a;
+    color: #262018;
 }
 
 #RowTitle {
-    font-size: 13px;
+    font-size: 15px;
     font-weight: 600;
-    color: #2c2720;
+    color: #2d261c;
 }
 
 #MutedText {
-    color: #6d6558;
-    font-size: 12px;
+    color: #6b604f;
+    font-size: 14px;
 }
 
 #GoldHint {
-    color: #8c6419;
-    font-size: 12px;
+    color: #855b14;
+    font-size: 14px;
 }
 
 #ProbeStatus {
-    color: #6d6558;
-    font-size: 12px;
+    color: #6b604f;
+    font-size: 14px;
 }
 
 #ProbeStatus[state="ok"] {
-    color: #176c9d;
+    color: #135e8a;
 }
 
 #ProbeStatus[state="error"] {
-    color: #b42838;
+    color: #a42433;
 }
 
 /* 三项状态标签胶囊（柔和低饱和浅底） */
 #StatusTag {
     border: none;
     border-radius: 5px;
-    padding: 2px 7px;
-    font-size: 11px;
+    padding: 3px 8px;
+    font-size: 12px;
     font-weight: 600;
 }
 
 #StatusTag[tone="ok"] {
-    background-color: rgba(46, 152, 98, 0.14);
-    color: #1f7448;
+    background-color: rgba(42, 146, 92, 0.15);
+    color: #1c6b42;
 }
 
 #StatusTag[tone="dye"] {
-    background-color: rgba(43, 140, 196, 0.14);
-    color: #176c9d;
+    background-color: rgba(38, 134, 192, 0.15);
+    color: #135e8a;
 }
 
 #StatusTag[tone="warn"] {
-    background-color: rgba(198, 138, 30, 0.16);
-    color: #8c5a08;
+    background-color: rgba(196, 136, 28, 0.17);
+    color: #825306;
 }
 
 #StatusTag[tone="off"] {
-    background-color: rgba(0, 0, 0, 0.055);
-    color: #777063;
+    background-color: rgba(70, 52, 20, 0.075);
+    color: #6b604f;
 }
 
 QProgressBar {
-    background-color: #ece9e1;
-    border: 1px solid #d7d0c1;
+    background-color: #e8e0c9;
+    border: 1px solid #cfc2a2;
     border-radius: 6px;
-    height: 16px;
+    height: 18px;
     text-align: center;
-    color: #24201a;
-    font-size: 11px;
+    color: #262018;
+    font-size: 12px;
 }
 
 QProgressBar::chunk {
     border-radius: 5px;
     background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
-        stop:0 #2b8cc4, stop:0.65 #5cbce8, stop:1 #d9b05c);
+        stop:0 #2686c0, stop:0.65 #5cbce8, stop:1 #d4a64a);
 }
 
 QScrollArea {
@@ -458,13 +502,13 @@ QScrollBar:vertical {
 }
 
 QScrollBar::handle:vertical {
-    background: rgba(130, 118, 98, 0.30);
+    background: rgba(130, 110, 74, 0.34);
     border-radius: 4px;
     min-height: 24px;
 }
 
 QScrollBar::handle:vertical:hover {
-    background: rgba(130, 118, 98, 0.50);
+    background: rgba(130, 110, 74, 0.56);
 }
 
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {

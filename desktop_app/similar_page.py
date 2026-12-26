@@ -64,7 +64,7 @@ class SimilarPage(QWidget):
 
     def _build_ui(self) -> None:
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(24, 20, 24, 20)
+        outer.setContentsMargins(18, 14, 18, 14)
         outer.setSpacing(12)
 
         header = QLabel("同模与相似版型平替")
@@ -88,7 +88,8 @@ class SimilarPage(QWidget):
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         self._host = QWidget()
-        self._host.setStyleSheet("background: transparent;")
+        self._host.setObjectName("ResultsHost")
+        self._host.setStyleSheet("#ResultsHost { background: transparent; }")
         self._results_lay = QVBoxLayout(self._host)
         self._results_lay.setContentsMargins(0, 4, 6, 4)
         self._results_lay.setSpacing(10)
@@ -108,7 +109,7 @@ class SimilarPage(QWidget):
         self.slot_combo = QComboBox()
         for code, label in SLOT_OPTIONS:
             self.slot_combo.addItem(label, code)
-        self.slot_combo.setMinimumWidth(104)
+        self.slot_combo.setMinimumWidth(118)
         self.slot_combo.currentIndexChanged.connect(self._on_slot_changed)
 
         self.search_btn = QPushButton("搜索同模")
@@ -176,6 +177,8 @@ class SimilarPage(QWidget):
             item = self._results_lay.takeAt(0)
             w = item.widget()
             if w is not None:
+                w.hide()
+                w.setParent(None)
                 w.deleteLater()
 
     def eventFilter(self, obj: Any, event: Any) -> bool:

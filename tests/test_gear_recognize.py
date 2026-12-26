@@ -584,16 +584,19 @@ class GearRecognizeTest(unittest.TestCase):
         h_q_fc_only = {"finger_coverage": "不包裹手指", "regions": {"fingers": {"status": "present"}, "back_hand": {"status": "present"}}}
         self.assertAlmostEqual(hands_retrieval._coverage_penalty_hands(h_q_fc_only, h_db_full, [0]), 0.65, places=6)
 
-        # FEET: shaft_height (only clear) + explicit toe_coverage (gated on present and explicit DB field)
-        f_q = {"occlusion_state": "clear", "shaft_height": "低帮(脚踝以下)", "toe_coverage": "全包鞋头", "regions": {"toe_vamp": {"status": "present"}}}
+        # FEET: 非对称靴筒惩罚（仅防高筒→低帮真矛盾，不误杀连体袜鞋/被遮长靴）+ 显式 toe_coverage
+        f_q_low = {"occlusion_state": "clear", "shaft_height": "低帮(脚踝以下)", "toe_coverage": "全包鞋头", "regions": {"toe_vamp": {"status": "present"}}}
         f_db_knee_open = [{"shaft_height": "及膝或过膝", "toe_coverage": "露脚趾或鱼嘴"}]
-        self.assertAlmostEqual(feet_retrieval._coverage_penalty_feet(f_q, f_db_knee_open, [0]), 0.70 * 0.70, places=6)
+        self.assertAlmostEqual(feet_retrieval._coverage_penalty_feet(f_q_low, f_db_knee_open, [0]), 0.70, places=6)
+        f_q_tall = {"occlusion_state": "clear", "shaft_height": "及膝或过膝", "toe_coverage": "全包鞋头", "regions": {"toe_vamp": {"status": "present"}}}
+        f_db_low_open = [{"shaft_height": "低帮(脚踝以下)", "toe_coverage": "露脚趾或鱼嘴"}]
+        self.assertAlmostEqual(feet_retrieval._coverage_penalty_feet(f_q_tall, f_db_low_open, [0]), 0.70 * 0.70, places=6)
         f_db_legacy = [{"shaft_height": "小腿中段"}]
-        self.assertEqual(feet_retrieval._coverage_penalty_feet(f_q, f_db_legacy, [0]), 1.0)
-        f_q_sh_occ = {**f_q, "occlusion_state": "shaft_occluded"}
-        self.assertAlmostEqual(feet_retrieval._coverage_penalty_feet(f_q_sh_occ, f_db_knee_open, [0]), 0.70, places=6)
-        f_q_tv_occ = {**f_q, "regions": {"toe_vamp": {"status": "occluded"}}}
-        self.assertAlmostEqual(feet_retrieval._coverage_penalty_feet(f_q_tv_occ, f_db_knee_open, [0]), 0.70, places=6)
+        self.assertEqual(feet_retrieval._coverage_penalty_feet(f_q_low, f_db_legacy, [0]), 1.0)
+        f_q_sh_occ = {**f_q_tall, "occlusion_state": "shaft_occluded"}
+        self.assertAlmostEqual(feet_retrieval._coverage_penalty_feet(f_q_sh_occ, f_db_low_open, [0]), 0.70, places=6)
+        f_q_tv_occ = {**f_q_tall, "regions": {"toe_vamp": {"status": "occluded"}}}
+        self.assertAlmostEqual(feet_retrieval._coverage_penalty_feet(f_q_tv_occ, f_db_low_open, [0]), 0.70, places=6)
 
         # LEGS: strictly clear-only
         l_q = {"occlusion_state": "clear", "hem_length": "及踝", "leg_coverage": "全长包覆"}

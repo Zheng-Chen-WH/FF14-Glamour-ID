@@ -54,7 +54,7 @@ class DataManagerDialog(QDialog):
         self.uninstalled = False
 
         self.setWindowTitle("数据与卸载")
-        self.setMinimumWidth(520)
+        self.setMinimumWidth(600)
         self.setModal(True)
         self._build_ui()
         self.refresh_usage()

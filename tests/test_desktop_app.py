@@ -884,7 +884,7 @@ class TestBootstrapAndPublish(unittest.TestCase):
         dark_qss = dver.load_theme_qss("dark")
         light_qss = dver.load_theme_qss("light")
         self.assertIn("#161412", dark_qss)
-        self.assertIn("#f5f4f0", light_qss)
+        self.assertIn("#f3ecd8", light_qss)
         self.assertNotEqual(dark_qss, light_qss)
 
         with tempfile.TemporaryDirectory() as tmp:

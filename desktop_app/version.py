@@ -10,7 +10,7 @@ from typing import Any
 
 APP_NAME = "鉴别吧鲶鱼精"
 EXE_NAME = "鉴别吧鲶鱼精.exe"
-APP_VERSION = "1.0.1"
+APP_VERSION = "1.0.2"
 INDEX_VERSION_DEFAULT = "7.4-v5"
 DEFAULT_API_BASE_URL = "https://api.deepseek.com"
 DEFAULT_MODEL = "deepseek-flash"

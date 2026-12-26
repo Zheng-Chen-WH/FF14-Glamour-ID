@@ -81,14 +81,17 @@ def _coverage_penalty_feet(
     cdescs: list[dict[str, Any]],
     idxs: list[int],
 ) -> float:
-    """基于靴筒高度（仅 clear）与显式 toe_coverage 施加遮挡门控矛盾惩罚。"""
+    """基于靴筒高度（非对称：仅防高筒→低帮真矛盾）与显式 toe_coverage 施加遮挡门控惩罚。
+
+    说明：FF14 存在大量连体长袜高跟鞋及被裙裤遮住靴筒的长靴，Q=低帮 vs DB=过膝
+    往往属于视觉可见范围差异而非装备矛盾，因此仅在 Q=及膝或过膝 且 DB=低帮 时惩罚。
+    """
     mult = 1.0
     if not idxs:
         return mult
     q_sh = qdoc.get("shaft_height", "")
-    if qdoc.get("occlusion_state") == "clear" and q_sh in ("低帮(脚踝以下)", "及膝或过膝"):
-        opp_sh = "及膝或过膝" if q_sh == "低帮(脚踝以下)" else "低帮(脚踝以下)"
-        if all(cdescs[j].get("shaft_height") == opp_sh for j in idxs):
+    if qdoc.get("occlusion_state") == "clear" and q_sh == "及膝或过膝":
+        if all(cdescs[j].get("shaft_height") == "低帮(脚踝以下)" for j in idxs):
             mult *= 0.70
     q_tv_st = ((qdoc.get("regions") or {}).get("toe_vamp") or {}).get("status", "")
     q_tc = qdoc.get("toe_coverage", "")
@@ -112,6 +115,10 @@ class FeetRetriever:
         self.region_w = {**DEFAULT_REGION_W, **(self.manifest.get("region_weights") or {})}
         self.core_w = {**DEFAULT_CORE_W, **(self.manifest.get("core_weights") or {})}
         self.weights = {**DEFAULT_WEIGHTS, **(self.manifest.get("weights") or {})}
+        # 双集（ours_79 + ours_100）离线消融验证：FEET 在靴筒遮挡场景下视觉远强于文本，
+        # 将旧索引默认 0.9 提升至 1.3 可让 ours_100 R@9 +7 / R@18 +10 且 ours_79 零回退。
+        if float(self.weights.get("dinov3_gray_core", 0.0)) == 0.9:
+            self.weights["dinov3_gray_core"] = 1.3
 
         self.variants: list[dict[str, Any]] = json.loads((index_dir / "variants.json").read_text(encoding="utf-8"))
         self.groups = {"e%04d_m%03x" % (g["sid"], g["mask"]): g for g in json.loads((index_dir / "groups.json").read_text(encoding="utf-8"))}

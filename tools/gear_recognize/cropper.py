@@ -96,10 +96,11 @@ def _body_box_from_keypoints(kps: list[tuple[float, float, float]], size: tuple[
     sh_mid = ((ls[0] + rs[0]) / 2.0, (ls[1] + rs[1]) / 2.0)
     torso_len = max(math.hypot(sh_mid[0] - hip_mid[0], sh_mid[1] - hip_mid[1]), h * 0.18)
     pad_x = shoulder_w * 0.28
-    pad_y = torso_len * 0.16
+    pad_y_top = max(torso_len * 0.22, shoulder_w * 0.28)
+    pad_y_bot = torso_len * 0.16
     xs = [p[0] for p in torso_pts]
     ys = [p[1] for p in torso_pts]
-    box = _clamp_box((min(xs) - pad_x, min(ys) - pad_y, max(xs) + pad_x, max(ys) + pad_y), size)
+    box = _clamp_box((min(xs) - pad_x, min(ys) - pad_y_top, max(xs) + pad_x, max(ys) + pad_y_bot), size)
     return box, False
 
 

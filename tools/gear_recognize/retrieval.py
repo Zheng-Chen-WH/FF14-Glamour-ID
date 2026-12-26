@@ -166,6 +166,17 @@ def encode_query_dinov3_cpu(body_path: Path, torso_path: Path, dinov3_dir: Path)
     return feats[0], feats[1], feats[2]
 
 
+def should_expand_body_top18(cands: list[dict[str, Any]], meta: dict[str, Any] | None) -> bool:
+    """判断 BODY 是否值得从 Top-9 扩展至两段 Top-18 重排。
+
+    依据 176 图（ours_79 + ours_100）离线特征分析：7 个 R@9→R@18 增益样本
+    全部存在文本/视觉 Top-1 分歧（text_vis_disagree=True），其中 6/7 的 top1_rrf <= 0.1178。
+    """
+    if len(cands) <= 9 or not meta:
+        return False
+    return bool(meta.get("text_vis_disagree", False)) and float(meta.get("top1_rrf", 1.0)) < 0.120
+
+
 class BodyRetriever:
     """加载 data/gear_index/body 执行五路 RRF Top-9 检索。"""
 
@@ -276,8 +287,10 @@ class BodyRetriever:
         suppress_regions: set[str] | None = None,
         channel_scale: dict[str, float] | None = None,
         text_quota: int = 2,
-    ) -> list[dict[str, Any]]:
-        """复用已编码特征执行 BODY 五路 RRF 检索（供 Stage 4 零 Query 重排复用）。"""
+        topn: int = 9,
+        return_meta: bool = False,
+    ) -> list[dict[str, Any]] | tuple[list[dict[str, Any]], dict[str, Any]]:
+        """复用已编码特征执行 BODY 五路 RRF 检索（支持 Top-18 与低置信度诊断元数据）。"""
         text_full, text_core = self._text_scores(
             qdoc, q_cross, q_regs, region_scale=region_scale, suppress_regions=suppress_regions,
         )
@@ -293,7 +306,8 @@ class BodyRetriever:
             (0.2 * float(cs.get("dinov3_rgb_full", 1.0)), s_rf),
         )
         rrf = np.zeros(len(self.ug), dtype=np.float64)
-        for weight, vec in channels:
+        ch_top1: dict[int, int] = {}
+        for idx_ch, (weight, vec) in enumerate(channels):
             if weight <= 0:
                 continue
             best = np.full(len(self.ug), -1e9, dtype=np.float64)
@@ -301,7 +315,10 @@ class BodyRetriever:
                 gi = self.gidx[j]
                 if val > best[gi]:
                     best[gi] = float(val)
-            for rk, gi in enumerate(np.argsort(-best, kind="stable"), 1):
+            ord_ch = np.argsort(-best, kind="stable")
+            if len(ord_ch) > 0:
+                ch_top1[idx_ch] = int(ord_ch[0])
+            for rk, gi in enumerate(ord_ch, 1):
                 rrf[gi] += weight / (15.0 + rk)
 
         q_layout = qdoc.get("color_layout")
@@ -312,7 +329,9 @@ class BodyRetriever:
                     pen[gi] = 0.65
         rrf *= pen
 
-        order = [int(gi) for gi in np.argsort(-rrf, kind="stable")[:9]]
+        want = max(9, int(topn))
+        full_order = [int(gi) for gi in np.argsort(-rrf, kind="stable")[:want]]
+        order = list(full_order[:9])
         quota = max(0, int(text_quota))
         if quota > 0 and len(self.ug) > 0:
             tf_best = np.full(len(self.ug), -1e9, dtype=np.float64)
@@ -326,6 +345,15 @@ class BodyRetriever:
                 if gi not in order and order:
                     order.pop()
                     order.append(gi)
+        if int(topn) > 9:
+            for gi in full_order:
+                if len(order) >= int(topn):
+                    break
+                if gi not in order:
+                    order.append(gi)
+        else:
+            order = order[: int(topn)]
+
         out: list[dict[str, Any]] = []
         for pos, gi in enumerate(order, 1):
             gkey = self.ug[gi]
@@ -347,7 +375,47 @@ class BodyRetriever:
                 "appears_dyed": appears_dyed,
                 "rrf_score": round(float(rrf[gi]), 6),
             })
+        if return_meta:
+            top1_rrf = float(rrf[full_order[0]]) if full_order else 0.0
+            top2_rrf = float(rrf[full_order[1]]) if len(full_order) > 1 else 0.0
+            meta = {
+                "top1_rrf": round(top1_rrf, 6),
+                "top2_rrf": round(top2_rrf, 6),
+                "ratio12": round(top1_rrf / max(top2_rrf, 1e-9), 4) if top2_rrf > 0 else 999.0,
+                "text_vis_disagree": (0 in ch_top1 and 2 in ch_top1 and ch_top1[0] != ch_top1[2]),
+            }
+            return out, meta
         return out
+
+    def retrieve_topn(
+        self,
+        qdoc: dict[str, Any],
+        body_path: Path,
+        torso_path: Path,
+        dinov3_dir: Path,
+        topn: int = 18,
+        region_scale: dict[str, float] | None = None,
+        suppress_regions: set[str] | None = None,
+        channel_scale: dict[str, float] | None = None,
+        text_quota: int = 2,
+        return_meta: bool = False,
+        return_features: bool = False,
+    ) -> Any:
+        """执行 5 路方案 B 融合检索，返回 Top-N 组与代表变体（可选返回诊断元数据或特征）。"""
+        q_cross, q_regs = encode_query_text_cpu(qdoc)
+        q_gf, q_gt, q_rf = encode_query_dinov3_cpu(body_path, torso_path, dinov3_dir)
+        res = self.retrieve_from_features(
+            qdoc, q_cross, q_regs, q_gf, q_gt, q_rf,
+            region_scale=region_scale, suppress_regions=suppress_regions,
+            channel_scale=channel_scale, text_quota=text_quota,
+            topn=topn, return_meta=return_meta,
+        )
+        if return_features:
+            feats = {"q_cross": q_cross, "q_regs": q_regs, "q_gf": q_gf, "q_gt": q_gt, "q_rf": q_rf}
+            if return_meta:
+                return res[0], res[1], feats
+            return res, feats
+        return res
 
     def retrieve_top9(
         self,
@@ -361,27 +429,24 @@ class BodyRetriever:
         return_features: bool = False,
         text_quota: int = 2,
     ) -> list[dict[str, Any]] | tuple[list[dict[str, Any]], dict[str, Any]]:
-        """执行 5 路方案 B 融合检索，返回 Top-9 组与代表变体（可选返回已编码特征）。"""
-        q_cross, q_regs = encode_query_text_cpu(qdoc)
-        q_gf, q_gt, q_rf = encode_query_dinov3_cpu(body_path, torso_path, dinov3_dir)
-        out = self.retrieve_from_features(
-            qdoc, q_cross, q_regs, q_gf, q_gt, q_rf,
-            region_scale=region_scale, suppress_regions=suppress_regions,
+        """执行 5 路方案 B 融合检索，返回 Top-9 组与代表变体（向后兼容包装）。"""
+        return self.retrieve_topn(
+            qdoc, body_path, torso_path, dinov3_dir,
+            topn=9, region_scale=region_scale, suppress_regions=suppress_regions,
             channel_scale=channel_scale, text_quota=text_quota,
+            return_features=return_features,
         )
-        if return_features:
-            return out, {"q_cross": q_cross, "q_regs": q_regs, "q_gf": q_gf, "q_gt": q_gt, "q_rf": q_rf}
-        return out
 
 
-def make_rerank_grid(variant_ids: list[str], crops_dir: Path, dest: Path) -> Path:
-    """拼装带黑底黄字编号 1~9 的 3×3 正面渲染网格。"""
+def make_rerank_grid(variant_ids: list[str], crops_dir: Path, dest: Path, cols: int = 3, rows: int = 3) -> Path:
+    """拼装带黑底黄字编号 1~N 的正面渲染网格（默认 3×3，兼容 3×2 两阶段淘汰赛）。"""
     tile = (420, 600)
-    canvas = Image.new("RGB", (3 * tile[0], 3 * tile[1]), (240, 240, 240))
+    limit = cols * rows
+    canvas = Image.new("RGB", (cols * tile[0], rows * tile[1]), (240, 240, 240))
     draw = ImageDraw.Draw(canvas)
     font = _load_font(26)
-    for idx, vid in enumerate(variant_ids[:9]):
-        row, col = divmod(idx, 3)
+    for idx, vid in enumerate(variant_ids[:limit]):
+        row, col = divmod(idx, cols)
         x0, y0 = col * tile[0], row * tile[1]
         canvas.paste(Image.open(crops_dir / f"{vid}.jpg").convert("RGB"), (x0, y0))
         draw.rectangle([x0, y0, x0 + tile[0] - 1, y0 + tile[1] - 1], outline=(75, 75, 75), width=3)

@@ -55,7 +55,7 @@ class BootstrapDialog(QDialog):
     ) -> None:
         super().__init__(parent)
         self.setWindowTitle("首次初始化 — 下载本地离线资源")
-        self.setMinimumWidth(560)
+        self.setMinimumWidth(600)
         self.setModal(True)
         self._root = root
         self._update_url = update_url
@@ -118,7 +118,7 @@ class BootstrapDialog(QDialog):
             size_lbl.setObjectName("MutedText")
             state_lbl = QLabel("等待中")
             state_lbl.setObjectName("GoldHint")
-            state_lbl.setFixedWidth(96)
+            state_lbl.setFixedWidth(110)
             state_lbl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             row.addWidget(name_lbl, 1)
             row.addWidget(size_lbl)

@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from PIL import Image
+from PIL import Image, ImageFilter
 
 from .cropper import _clamp_box, _estimate_pose_keypoints
 
@@ -95,8 +95,34 @@ def hands_boxes_from_locator(payload: object, size: tuple[int, int]) -> list[dic
     return out
 
 
+def _resize_with_cap(crop: Image.Image, max_w: int, max_h: int, target_long: int,
+                     max_upscale: float = 3.5, sharpen: bool = True) -> Image.Image:
+    cw, ch = max(1, crop.width), max(1, crop.height)
+    long_side = max(cw, ch)
+    fit_scale = min(max_w / cw, max_h / ch)
+    if long_side >= target_long:
+        scale = fit_scale
+    else:
+        scale = min(fit_scale, max_upscale, target_long / long_side)
+    nw, nh = max(1, int(round(cw * scale))), max(1, int(round(ch * scale)))
+    out = crop.resize((nw, nh), Image.Resampling.LANCZOS)
+    if sharpen and scale > 1.35:
+        out = out.filter(ImageFilter.UnsharpMask(radius=1.0, percent=80, threshold=3))
+    return out
+
+
+def _fit_hand_tile(crop: Image.Image, target_long: int = 400, canvas_size: int = 480,
+                   max_upscale: float = 3.5, sharpen: bool = True) -> Image.Image:
+    """将单手裁剪图等比缩放至目标尺度（小图受 max_upscale 上限保护），居中贴到白底画布。"""
+    max_inner = canvas_size - 16
+    resized = _resize_with_cap(crop, max_inner, max_inner, target_long=target_long, max_upscale=max_upscale, sharpen=sharpen)
+    canvas = Image.new("RGB", (canvas_size, canvas_size), (255, 255, 255))
+    canvas.paste(resized, ((canvas_size - resized.width) // 2, (canvas_size - resized.height) // 2))
+    return canvas
+
+
 def crop_hands_views(image_path: Path, models_dir: Path, work_dir: Path, vlm_cfg: Any = None) -> dict[str, Any]:
-    """输出全身缩略图（<=1024）、HANDS 手腕至指尖特写与核心紧裁图。"""
+    """输出全身缩略图（<=1024）与自适应放大的最佳单手特写（供 VLM 与 DINOv3 共用）。"""
     work_dir.mkdir(parents=True, exist_ok=True)
     src = Image.open(image_path).convert("RGB")
     full_img = src.copy()
@@ -117,26 +143,28 @@ def crop_hands_views(image_path: Path, models_dir: Path, work_dir: Path, vlm_cfg
             raw = locate_hands_v25(full_path, vlm_cfg)
             candidates = hands_boxes_from_locator(json.loads(raw["content"]), (w, h))
             if candidates:
-                boxes = [candidates[0]["box"]]
+                boxes = [c["box"] for c in candidates]
                 box, fallback, locator = boxes[0], False, "vlm"
         except Exception:
             candidates = []
     if locator != "vlm" and vitpose_dir.exists():
         try:
             kps = _estimate_pose_keypoints(src, vitpose_dir)
-            box, fallback = hands_box_from_keypoints(kps, (w, h))
-            locator = "vitpose_fallback" if fallback else "vitpose"
+            candidates = hands_candidates_from_keypoints(kps, (w, h))
+            if candidates:
+                boxes = [c["box"] for c in candidates]
+                box, fallback, locator = boxes[0], False, "vitpose"
+            else:
+                box, fallback = hands_box_from_keypoints(kps, (w, h))
+                locator = "vitpose_fallback"
         except Exception:
             pass
     if not boxes:
         boxes = [box]
     hands_path, core_path = work_dir / "hands_crop.png", work_dir / "hands_core.png"
-    crop = src.crop(boxes[0])
-    crop.thumbnail((464, 464), Image.Resampling.LANCZOS)
-    canvas = Image.new("RGB", (480, 480), (255, 255, 255))
-    canvas.paste(crop, ((480 - crop.width) // 2, (480 - crop.height) // 2))
-    canvas.save(hands_path)
-    canvas.save(core_path)
+    core_img = _fit_hand_tile(src.crop(boxes[0]), target_long=400, canvas_size=480, max_upscale=3.5, sharpen=True)
+    core_img.save(core_path)
+    core_img.save(hands_path)
     return {
         "full_path": full_path,
         "hands_path": hands_path,
